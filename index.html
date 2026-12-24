@@ -1028,6 +1028,8 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
   const bed=window.__WORLD.getObjectByName('TrainTracks');
   if(bed&&train){const WW=window.__WORLD;WW.updateMatrixWorld(true);bed.geometry.computeBoundingBox(); // everything here is in world.glb units (WW is scaled)
    const bb=bed.geometry.boundingBox.clone().translate(bed.position),y=bb.max.y,x0=bb.min.x+7,x1=bb.max.x,len=x1-x0,zs=[train.position.z];if(RAIL.second)zs.push(bb.min.z+2.2);
+   bed.traverse(o=>{if(o.isMesh){o.material.uniforms.uSnap.value=0;Object.assign(o.material,{polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:4})}}); // no vertex snap: the wobbling bed was swallowing ties
+   let low=0;train.traverse(o=>{if(o.isMesh){o.geometry.computeBoundingBox();low=Math.min(low,o.geometry.boundingBox.min.y)}});train.position.y=y+.23-low; // sit the train ON the rails, not in them
    let sd=7;const r=()=>(sd=sd*16807%2147483647)/2147483647,ray=new T.Raycaster(V(0,0,0),V(0,-1,0),0,1.7*WW.scale.y);
    const road=(x,z)=>{if(!streets)return false;WW.localToWorld(ray.ray.origin.set(x,y+.6,z));return ray.intersectObject(streets,true).length>0}; // no ties or gravel poking through the crossing
    const unit=new T.BoxGeometry(1,1,1).toNonIndexed(),stone=new T.TetrahedronGeometry(1),M=new T.Matrix4(),Q=new T.Quaternion(),E=new T.Euler(),v=new T.Vector3();
