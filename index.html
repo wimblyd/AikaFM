@@ -1109,7 +1109,7 @@ gl_FragColor=vec4(col,1.);}`})));
  /* ===== CRITTERS: moths round some streetlights, fireflies over the grass. Moths are instanced, fireflies are single points (3 draw calls in total), town only.
     Tweak window.CRITTERS in the console, then CRITTERS.reroll() to pick new spots (also happens each new day). */
  let critterTick=()=>{};
- {const C=window.CRITTERS={lamps:14 /* how many streetlights get moths */,moths:5 /* per lamp */,mothSize:1.5,swarms:14 /* firefly groups */,flies:6 /* per group */,flyPx:1 /* size in chunky screen pixels */};
+ {const C=window.CRITTERS={lamps:3 /* how many streetlights get moths */,moths:5 /* per lamp */,mothSize:1.2,swarms:14 /* firefly groups */,flies:6 /* per group */,flyPx:1 /* size in chunky screen pixels */};
   const G=new T.Group();sc.add(G);const WU=3.1/1.47,geo={};
   const load=(url,cb)=>GL.load(url,g=>{g.scene.updateMatrixWorld(true);cb(g.scene)},undefined,er);
   // lamp heads: Streetlights is one merged mesh, so group its 'light'/'lanternlight' triangles by position
