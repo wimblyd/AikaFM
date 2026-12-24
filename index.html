@@ -792,14 +792,23 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
    EVENT_FridgeDoor:{label:'CHECK FRIDGE',run:fridge},
    // the studio chair: uses an EVENT_StationChair object if you add one, otherwise the mesh called Chair in INT_RadioStation
    EVENT_StationChair:{label:'SIT',run:sitStudio,y:-.4,find:()=>{const I=WW.getObjectByName('INT_RadioStation');let c=WW.getObjectByName('EVENT_StationChair');if(!c&&I)I.traverse(o=>{if(!c&&/^chair/i.test(o.name))c=o});return c}}};
+  // ----------------------- STREET SIGNS: outdoor events. name = the sign, thought = what Aika knows, history = extra lines once S.flags.warrenHistory is set -----------------------
+  const STREETS=window.STREETS={
+   FelixSt:{name:'Felix St.',thought:'Sam\'s Diner and The Coop. Dinner and a nightcap, all on one street.',history:[]},
+   LibertyDr:{name:'Liberty Dr.',thought:'Home. My place, and the library.',history:[]},
+   VictoryBlvd:{name:'Victory Blvd.',thought:'The skate park\'s down here. Most of the rest is still under construction.',history:[]},
+   MyrtleAve:{name:'Myrtle Ave.',thought:'It\'s what the highway exit says. As far as the highway knows, this is the whole town.',history:[]},
+   RomanAve:{name:'Roman Ave.',thought:'',history:[]},
+   SRailRoadAve:{name:'S. Railroad Ave.',thought:'The train station. I don\'t really cross the tracks.',history:[]}};
+  for(const[k,v]of Object.entries(STREETS))EVENTS['EVENT_StreetSign_'+k]={label:'READ SIGN',town:1,text:S=>{S.flags['sign_'+k]=true;return[v.name,v.thought,...(S.flags.warrenHistory?v.history:[])].filter(Boolean)}};
   // ----------------------- wiring: each entry becomes an act in the room its object lives in -----------------------
   const roomOf=o=>{for(let p=o;p&&p!==WW;p=p.parent)if(p.name&&p.name.startsWith('INT_'))return Object.keys(RM).find(k=>MAPS[k].inworld===p.name||MAPS[k].lobby===p.name);return null};
-  let running=0;const wired=[];
+  let running=0;const wired=[],TOWN=window.TOWN_ACTS=[]; // town:1 events live outdoors
   for(const[name,e]of Object.entries(EVENTS)){const o=e.find?e.find():WW.getObjectByName(name);if(!o){console.warn('[events] no object named',name);continue}
-   const rid=roomOf(o),R=rid&&RM[rid];if(!R){console.warn('[events]',name,'is not inside a room that exists');continue}
+   const rid=roomOf(o),R=rid&&RM[rid];if(!R&&!e.town){console.warn('[events]',name,'is not inside a room that exists');continue}
    WW.updateMatrixWorld(true);const bx=new T.Box3().setFromObject(o),c=bx.getCenter(V(0,0,0));
-   (R.acts=R.acts||[]).push({x:c.x,z:c.z,y:e.y!==undefined?e.y:R.gy,box:{x0:bx.min.x,x1:bx.max.x,z0:bx.min.z,z1:bx.max.z},label:e.label,
-    run:async()=>{if(running)return;running=1;scripted=1;try{if(e.run)await e.run();else await say(typeof e.text==='function'?e.text(S):e.text)}finally{scripted=0;running=0}}});wired.push(name.replace('EVENT_',''))}
+   (R?(R.acts=R.acts||[]):TOWN).push({x:c.x,z:c.z,y:e.y!==undefined?e.y:R?R.gy:undefined,box:{x0:bx.min.x,x1:bx.max.x,z0:bx.min.z,z1:bx.max.z},label:e.label,
+    run:async()=>{if(running)return;running=1;scripted=1;spd=0;try{if(e.run)await e.run();else await say(typeof e.text==='function'?e.text(S):e.text)}finally{scripted=0;running=0}}});wired.push(name.replace('EVENT_',''))}
   // --- patio: slide the left door open, walk out, sit in the lawn chair, come back
   {const R=RM.apartment,I=WW.getObjectByName('INT_Apt');let door=null;if(I)I.traverse(o=>{if(o.isMesh&&o.userData.mn==='patiodoors')door=o});
    const PATIO={slide:2.95 /* how far the pane travels */, seat:[15.8,143.6] /* where she sits: x,z */, face:-.98 /* which way she faces */};
@@ -919,7 +928,8 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
  function actFind(){
   if(cur==='town'){let b=null,bd=ACT_R+Math.min(10,Math.abs(spd)*.45);
    for(const d of doors){const q=Math.hypot(P.x-d.x,P.z-d.z);if(q<bd){bd=q;b={k:'door',o:d,label:d.c.closed?'LOOK':'ENTER'}}}
-   for(const h of HOPS){const q=Math.hypot(P.x-h.x,P.z-h.z);if(q<bd&&Math.abs(P.y-GY)<3){bd=q;b={k:'hop',o:h,label:'HOP'}}}return b}
+   for(const h of HOPS){const q=Math.hypot(P.x-h.x,P.z-h.z);if(q<bd&&Math.abs(P.y-GY)<3){bd=q;b={k:'hop',o:h,label:'HOP'}}}
+   for(const a of(window.TOWN_ACTS||[])){const q=Math.hypot(Math.max(a.box.x0-P.x,0,P.x-a.box.x1),Math.max(a.box.z0-P.z,0,P.z-a.box.z1));if(q<bd&&Math.abs(P.y-GY)<3){bd=q;b={k:'act',o:a,label:a.label}}}return b}
   const r=RM[cur];let b=null,bd=ACT_RP;for(const p of r.portals){if(!p.ask)continue;const q=Math.hypot(P.x-p.x,P.z-p.z),dy=Math.abs(P.y-(p.y===undefined?GY:p.y));if(dy<4&&q<bd){bd=q;b={k:'portal',o:p,label:'EXIT'}}}for(const a of(r.acts||[])){if(a.y!==undefined&&Math.abs(P.y-a.y)>3)continue;const q=a.box?Math.hypot(Math.max(a.box.x0-P.x,0,P.x-a.box.x1),Math.max(a.box.z0-P.z,0,P.z-a.box.z1)):Math.hypot(P.x-a.x,P.z-a.z);if(q<bd){bd=q;b={k:'act',o:a,label:a.label}}}return b}
  function updAct(){const a=actTarget(),b=$('act');if(a){const l='\u25b6 '+a.label;if(b.textContent!==l)b.textContent=l;if(b.style.display!=='block')b.style.display='block'}else if(b.style.display!=='none')b.style.display='none'}
  function act(){const a=actTarget();if(!a)return;actLatch=null;if(a.k==='door')handle(a.o);else if(a.k==='portal')usePortal(a.o);else if(a.k==='act')a.o.run();else hop(a.o)}
