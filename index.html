@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>AIKA:FM – Knee-Deep prototype</title>
+<title>AIKA:FM</title>
 <style>
 :root{color-scheme:dark;--fg:#a8f0dc;--dim:#6d8796;--bg:#05060c;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 html,body{margin:0;height:100%;background:var(--bg);overflow:hidden;font-family:"Courier New",ui-monospace,monospace;color:var(--fg);touch-action:none;user-select:none}
@@ -978,8 +978,7 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
  // dev: [ and ] (or the SIZE button) shrink/grow Aika + her collision radius to test tight spaces
  const SIZES=[1,.85,.7,.55];
  const applySize=()=>{R=(cur==='town'?1.2:.8*((RM[cur]&&RM[cur].aika)||1))*sizeK;fix.scale.setScalar(FSH*(cur==='town'?1:(RM[cur]&&RM[cur].aika)||1)*sizeK)};
- 
- $('sz').onclick=()=>sizeNext(-1);
+
  Object.assign(window.AIKA,{showBarriers:(on=true)=>{BARR.forEach(o=>{if(o.userData.barVisible)return;o.visible=!!on;const m=o.material;m.color.set(o.userData.warn?0xff33cc:0x8899aa);m.transparent=true;m.opacity=.35;m.depthWrite=false;m.needsUpdate=true});return BARR.map(o=>o.name+(o.userData.warn?' -> '+o.userData.warn:' (plain wall)'))},dbg:()=>({hd,spd,ctl:ctlCam&&ctlCam.n}),cam,P,RM,MK,rideUp,elevDoors,AP,apGo,WARN,bounce,sizeNext,toast,note,act,HOPS,PARK,approach,pathBlocked});
  // stairs: a hit on a 'walk' mesh (see MAPS.walk) is not a wall if the top of that face is within STEP of Aika's feet
  const STEP=1.7,_sv=new T.Vector3(),stepTop=h=>{const g=h.object.geometry.attributes.position,f=h.face;let y=-1e9;for(const i of[f.a,f.b,f.c]){_sv.fromBufferAttribute(g,i).applyMatrix4(h.object.matrixWorld);if(_sv.y>y)y=_sv.y}return y},
