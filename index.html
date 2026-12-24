@@ -495,8 +495,8 @@ return CLs.map(c=>[c.x,c.y,c.z,c.lantern?1:0]);
   pp=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:pt,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4,...ad}),LH.length),D=new T.Object3D(),gd=new T.Raycaster();
   LH.forEach(([x,y,z,isL],i)=>{gd.set(V(x,y,z),dd);gd.far=60;const h=gd.intersectObjects(ground)[0],gy=h?h.point.y:y-9,H=Math.max(2,y-gy);
    D.rotation.set(0,0,0);
-        if(isL){const g=new T.Sprite(new T.SpriteMaterial({map:pt,...ad}));g.position.set(x,y,z);g.scale.set(3.5,3.5,1);sc.add(g);D.scale.set(0,0,0)} // soft halo, no cone   else{D.position.set(x,gy+H/2,z);D.scale.set(H*.55,H,H*.55)}
-   D.updateMatrix();cn.setMatrixAt(i,D.matrix);
+    if(isL){const g=new T.Sprite(new T.SpriteMaterial({map:pt,...ad}));g.position.set(x,y,z);g.scale.set(3.5,3.5,1);sc.add(g);D.scale.set(0,0,0)}
+   else{D.position.set(x,gy+H/2,z);D.scale.set(H*.55,H,H*.55)}   D.updateMatrix();cn.setMatrixAt(i,D.matrix);
    D.rotation.x=-Math.PI/2;D.position.set(x,gy+.3,z);D.scale.set(isL?16:26,isL?16:26,1);D.updateMatrix();pp.setMatrixAt(i,D.matrix)});
   cn.frustumCulled=pp.frustumCulled=false;sc.add(cn,pp)}
 
