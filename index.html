@@ -197,7 +197,8 @@ function init(root,AK){
   const tx=new T.CanvasTexture(c);tx.minFilter=T.LinearMipmapLinearFilter;tx.magFilter=T.LinearFilter;tx.wrapS=tx.wrapT=T.ClampToEdgeWrapping;
   o.material=new T.MeshBasicMaterial({map:tx,fog:false,side:T.DoubleSide,depthWrite:false});o.renderOrder=-10;o.frustumCulled=false};
    {const apt=Wd.getObjectByName('INT_Apt');if(apt){Wd.updateMatrixWorld(true);for(const nm of['Takeout','FridgeLight']){const o=Wd.getObjectByName(nm);if(o&&o.parent!==apt){apt.attach(o);console.log('[world] moved',nm,'into INT_Apt (parent it in Blender to silence this)')}}}}
-   Wd.traverse(o=>{if(!o.isMesh)return;if(isInt(o)){o.visible=false;stats.hidden++;const ip=intOf(o);(INTM[ip]=INTM[ip]||[]).push(o);return}
+   Wd.traverse(o=>{if(!o.isMesh)return;if(isInt(o)){o.visible=false;stats.hidden++;const ip=intOf(o);if(ip==='INT_RadioLobby')o.userData.street=1; /* lobby: part of the station room, but also drawn from outside */
+     const rn=ip==='INT_RadioLobby'?'INT_RadioStation':ip;(INTM[rn]=INTM[rn]||[]).push(o);return}
     if(topW(o).name.toLowerCase()==='backdrop'){farCity(o);return}
     {let bp=o;while(bp&&bp!==Wd&&!/^barrier/i.test(bp.name))bp=bp.parent; // Barrier_<Key> mesh, or a mesh inside a group named that
      if(bp&&bp!==Wd){const key=bp.name.toLowerCase().replace(/^barrier[\W_]*/,'').replace(/[^a-z]/g,''),m0=((o.material&&o.material.name)||'').toLowerCase();o.userData.barKey=key;BARR.push(o);
@@ -567,7 +568,7 @@ return CLs.map(c=>[c.x,c.y,c.z]);
   laundromat:{aika:1,inworld:'INT_Laundromat',doorMk:'DOOR_Laund_G',camPre:'CAM_Laund',name:"WASH O' RAMA",neon:0x33ffe0,scale:1,floorY:-1,light:4,exp:0.18,floor:[.28,.3,.32],exits:[{id:'door',at:[5.3,-19.6],in:[0,1],to:'town',ask:'Head back out?',useSpawn:1}],
    lights:[[-8,7,-8,0xcfe8ff,1.3],[2,7,-8,0xcfe8ff,1.3],[2,7,1,0xcfe8ff,1.3],[-8,7,1,0xcfe8ff,1.2],[-12.6,4,-17,0x7fb0ff,1.2],[9,3,4,0xffd9a0,.8]],
    cols:{door:[.45,.3,.2,0],room:[.25,.4,.42,1],washers:[.8,.82,.85,6],dryers:[.8,.82,.85,6],counter:[.5,.32,.2,0],television:[.15,.15,.18,6],cart:[.6,.62,.66,3],bag:[.8,.5,.6,6],armchair:[.8,.4,.2,6],lawnchair:[.3,.6,.4,3],gumball:[.9,.2,.2,6],clock:[.9,.9,.85,6],coin:[.5,.55,.7,6],table:[.55,.4,.3,0],chair:[.5,.3,.25,6],hanger:[.7,.7,.75,3],folded:[.95,.75,.9,6],soap:[.3,.5,.9,6],linolium:[.28,.3,.32,6],whitepaint:[.8,.82,.85,6],beige:[.75,.7,.62,6],metalcounter:[.7,.72,.75,6],carts:[.6,.62,.66,3],washerglass:[.55,.75,.85,6],black:[.12,.12,.14,6],couch:[.8,.4,.2,6],teal:[.2,.6,.6,6],purple:[.6,.3,.7,6],circleopensign:[.2,1,.9,6],mattemetal:[.5,.52,.56,3],metal:[.75,.78,.8,3],clockfaces:[.9,.9,.85,6],clockpost:[.5,.5,.55,6],coinmachine:[.5,.55,.7,6],gumballs:[.9,.2,.2,6],red:[.9,.2,.2,6],soapdispenser:[.3,.5,.9,6],television:[.15,.15,.18,6],tvscreen:[.3,.6,.9,6]},defCol:[.6,.6,.6,6]},
-  station:{inworld:'INT_RadioStation',doors3:[ // a = the low x/z side, b = the high side
+  station:{inworld:'INT_RadioStation',upstairsHidden:1, /* from outside only INT_RadioLobby and the ground floor are drawn */doors3:[ // a = the low x/z side, b = the high side
    {ax:'x',box:[87.5,87.5,257.8,260.9],a:[85.4,258.6],b:[89.2,259.4]}, // hallway door 1
    {ax:'x',box:[87.5,87.5,267.8,270.9],a:[85.7,269.4],b:[89.2,269.4]}, // hallway door 2
    {ax:'z',box:[85.1,87.5,261,261],a:[86.3,259.2],b:[86.3,262.8]}], // studio door, inside door 1
@@ -675,7 +676,7 @@ return CLs.map(c=>[c.x,c.y,c.z]);
 const fb=c.fb||[bb.min.x,bb.max.x,bb.min.z,bb.max.z];let gy0=fy,fmh=null;
 if(c.autoFloor){const r2=new T.Raycaster();for(const[a,b]of[[.1,.1],[.5,.1],[.9,.1],[.1,.5],[.5,.5],[.9,.5],[.1,.9],[.5,.9],[.9,.9]]){r2.set(V(fb[0]+(fb[1]-fb[0])*a,fy+1,fb[2]+(fb[3]-fb[2])*b),V(0,-1,0));r2.far=1.6;const h=r2.intersectObjects(ground,false)[0];if(h&&h.point.y>gy0&&h.point.y<fy+.6)gy0=h.point.y}}
 const fz=c.autoFloor?gy0+(window.FLR&&window.FLR[id]!==undefined?window.FLR[id]:.08):fy+.02;
-if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],Math.max(1,Math.ceil((fb[1]-fb[0])/4)),Math.max(1,Math.ceil((fb[3]-fb[2])/4))),mat(c.floor,0,0,c.fm||2,AMB_OUT,1));fm.rotation.x=-Math.PI/2;fm.position.set((fb[0]+fb[1])/2,fz,(fb[2]+fb[3])/2);Object.assign(fm.material,{polygonOffset:true,polygonOffsetFactor:id==='station'?-2:0 /* station floors need the slope nudge to beat the building slab */,polygonOffsetUnits:-6});fm.updateMatrixWorld();sc.add(fm);ms.push(fm);fmh=fm} // generated floor (uses the same lighting/ambient toggle as the rest of the interior)
+if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],Math.max(1,Math.ceil((fb[1]-fb[0])/4)),Math.max(1,Math.ceil((fb[3]-fb[2])/4))),mat(c.floor,0,0,c.fm||2,AMB_OUT,1));fm.rotation.x=-Math.PI/2;fm.position.set((fb[0]+fb[1])/2,fz,(fb[2]+fb[3])/2);Object.assign(fm.material,{polygonOffset:true,polygonOffsetFactor:id==='station'?-2:0 /* station floors need the slope nudge to beat the building slab */,polygonOffsetUnits:-6});fm.updateMatrixWorld();fm.userData.street=1;sc.add(fm);ms.push(fm);fmh=fm} // generated floor (uses the same lighting/ambient toggle as the rest of the interior)
   if(!c.sealed)WM.traverse(o=>{if(o.isMesh&&o.userData.mn==='glass'){const g=new T.Box3().setFromObject(o).getCenter(V(0,0,0));if(g.x>bb.min.x-1.5&&g.x<bb.max.x+1.5&&g.z>bb.min.z-1.5&&g.z<bb.max.z+1.5&&g.y>bb.min.y-1&&g.y<bb.max.y+1){o.material=clearGlassMat();o.renderOrder=3;o.userData.noCam=1}}}); // shop windows become see-through
   (c.floors||[]).forEach(r=>{const m=new T.Mesh(new T.PlaneGeometry(r.x1-r.x0,r.z1-r.z0),r.vis===false?new T.MeshBasicMaterial():mat(c.floor,0,0,c.fm||2,AMB_OUT,1));m.rotation.x=-Math.PI/2;m.position.set((r.x0+r.x1)/2,r.y+.02,(r.z0+r.z1)/2);
    if(r.vis===false)m.visible=false;else{Object.assign(m.material,{polygonOffset:true,polygonOffsetFactor:id==='station'?-2:0 /* floors beat the building slab */,polygonOffsetUnits:-6});ms.push(m)}m.updateMatrixWorld();sc.add(m);ground0.push(m)}); // extra floors (upper storeys): visible ones are lit like the room, invisible ones just give ground
@@ -703,10 +704,10 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
     const er=ring(E.front[0],E.front[1],0x33ffe0);er.position.y=fy+.35;er.visible=false;rings.push(er);
     acts.push({x:E.front[0],z:E.front[1],label:'ELEVATOR',run:()=>rideUp()});onArrive.elevator=()=>elevatorArrive()}}
   if(c.elevArrive)onArrive.elevator=()=>{ding();shake=.6;stepIn(2.2)}; // arriving from the lift (apartment side): chime, a little rumble, step forward
-  const cams=MK.cams.filter(k=>k.n.startsWith(c.camPre||'@@')),on=v=>{ms.forEach(o=>{o.material.polygonOffset=v||!o.userData.interior;const u=o.material.uniforms;if(u&&u.uAmb)u.uAmb.value=v?0:AMB_OUT;if(c.sealed)o.visible=v});rings.forEach(m=>m.visible=v);(c.hide||[]).forEach(nm=>{const h=window.__WORLD.getObjectByName(nm);if(h)h.visible=!v});
+  const cams=MK.cams.filter(k=>k.n.startsWith(c.camPre||'@@')),on=v=>{ms.forEach(o=>{o.material.polygonOffset=v||!o.userData.interior;const u=o.material.uniforms;if(u&&u.uAmb)u.uAmb.value=v?0:AMB_OUT;if(c.sealed||(c.upstairsHidden&&!o.userData.street))o.visible=v});rings.forEach(m=>m.visible=v);(c.hide||[]).forEach(nm=>{const h=window.__WORLD.getObjectByName(nm);if(h)h.visible=!v});
    if(v){ground0.forEach(o=>ground.push(o));coll0.forEach(o=>coll.push(o))}else for(const[a,b]of[[ground,ground0],[coll,coll0]])b.forEach(o=>{const i=a.indexOf(o);if(i>=0)a.splice(i,1)})};
   ms.forEach(o=>{o.userData.interior=c.inworld!=='INT_Diner';o.material.polygonOffset=!o.userData.interior /* diner floor needs its offset from outside too */});
-  if(c.sealed)ms.forEach(o=>o.visible=false); // sealed (windowless) rooms: only drawn while you're inside
+  ms.forEach(o=>{if(c.sealed||(c.upstairsHidden&&!o.userData.street))o.visible=false}); // sealed (windowless) rooms: only drawn while you're inside
   return{c0:coll0,fm:fmh,fl,gy:gy0,lights:lts,light:c.light,cd:c.cd,aika:c.aika,exp:c.exp,b:{x0:bb.min.x+.9,x1:bb.max.x-.9,z0:bb.min.z+.9,z1:bb.max.z-.9},portals:pts,spawns,acts,elev,onArrive,cams,cam:null,on,doors:dl.map(o=>{const q=new T.Box3().setFromObject(o).getCenter(V(0,0,0));return{o,x:q.x,z:q.z,keep:pts.some(p=>Math.hypot(p.x-q.x,p.z-q.z)<4)}}),get ceil(){return c.slab!==undefined&&P.y<c.slab-.5?c.slab-.5:bb.max.y}}} // slab: while Aika is below the upper floor the camera stays below it too
 
  Object.keys(MAPS).forEach(id=>{const c=MAPS[id];if(c.inworld&&INTM[c.inworld]&&doorFrame(c.doorMk,c.inworld))RM[id]=inRoom(id,c)});
@@ -768,7 +769,7 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
    EVENT_Bed:{label:'BED',run:bed},
    EVENT_FridgeDoor:{label:'CHECK FRIDGE',run:fridge}};
   // ----------------------- wiring: each entry becomes an act in the room its object lives in -----------------------
-  const roomOf=o=>{for(let p=o;p&&p!==WW;p=p.parent)if(p.name&&p.name.startsWith('INT_'))return Object.keys(RM).find(k=>MAPS[k].inworld===p.name);return null};
+  const roomOf=o=>{for(let p=o;p&&p!==WW;p=p.parent)if(p.name&&p.name.startsWith('INT_')){const n=p.name==='INT_RadioLobby'?'INT_RadioStation':p.name;return Object.keys(RM).find(k=>MAPS[k].inworld===n)}return null};
   let running=0;const wired=[];
   for(const[name,e]of Object.entries(EVENTS)){const o=WW.getObjectByName(name);if(!o){console.warn('[events] no object named',name);continue}
    const rid=roomOf(o),R=rid&&RM[rid];if(!R){console.warn('[events]',name,'is not inside a room that exists');continue}
