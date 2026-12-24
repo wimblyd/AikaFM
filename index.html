@@ -495,7 +495,7 @@ return CLs.map(c=>[c.x,c.y,c.z,c.lantern?1:0]);
   pp=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:pt,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4,...ad}),LH.length),D=new T.Object3D(),gd=new T.Raycaster();
   LH.forEach(([x,y,z,isL],i)=>{gd.set(V(x,y,z),dd);gd.far=60;const h=gd.intersectObjects(ground)[0],gy=h?h.point.y:y-9,H=Math.max(2,y-gy);
    D.rotation.set(0,0,0);
-   if(isL){const lH=Math.min(H,6.5);D.position.set(x,y-lH/2,z);D.scale.set(lH*.42,lH,lH*.42)} // tucked just under the lantern rim
+   if(isL){const LIFT=.6,lH=H+LIFT;D.position.set(x,gy+lH/2,z);D.scale.set(lH*.34,lH,lH*.34)} // tip at y+LIFT, base on the ground
    else{D.position.set(x,gy+H/2,z);D.scale.set(H*.55,H,H*.55)}
    D.updateMatrix();cn.setMatrixAt(i,D.matrix);
    D.rotation.x=-Math.PI/2;D.position.set(x,gy+.3,z);D.scale.set(isL?16:26,isL?16:26,1);D.updateMatrix();pp.setMatrixAt(i,D.matrix)});
