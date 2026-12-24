@@ -1,0 +1,1100 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AIKA:FM – Knee-Deep prototype</title>
+<style>
+:root{color-scheme:dark;--fg:#a8f0dc;--dim:#6d8796;--bg:#05060c;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{margin:0;height:100%;background:var(--bg);overflow:hidden;font-family:"Courier New",ui-monospace,monospace;color:var(--fg);touch-action:none;user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated}
+.o{position:fixed;text-shadow:0 0 6px #0a3a3a,1px 1px 0 #000;pointer-events:none}
+#hud{left:14px;top:calc(env(safe-area-inset-top,0px) + 12px);font-size:15px;line-height:1.4}
+#hud b{font-size:20px;letter-spacing:2px}
+#loc{left:0;right:0;bottom:56px;text-align:center;font-size:18px;letter-spacing:1px}
+#help{left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);text-align:center;font-size:12px;color:var(--dim)}
+#act{position:fixed;left:16px;bottom:64px;padding:14px 18px;border:2px solid var(--fg);background:#0a2a2add;color:var(--fg);font:inherit;font-size:17px;z-index:3;animation:actp 1s ease-in-out infinite alternate}@keyframes actp{from{opacity:.75}to{opacity:1}}
+#sk,#fl,#lt,#db,#sz,#cm,#fd{position:fixed;right:16px;bottom:64px;padding:12px 16px;border:2px solid var(--fg);background:#0a1a1acc;color:var(--fg);font:inherit;font-size:15px}
+#dlg{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 40px);background:#060a10ee;border:2px solid var(--fg);padding:12px 14px;font-size:16px;line-height:1.45;z-index:6;max-width:640px;margin:0 auto}
+#dlg[hidden]{display:none}
+#dtx{min-height:2.9em}
+#dop{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap}
+.op{font:inherit;color:var(--fg);background:#0a1a1a;border:2px solid var(--dim);padding:8px 14px}
+.op.sel{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+#toast{left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 96px);margin:0 auto;max-width:560px;text-align:center;background:#060a10dd;border:2px solid var(--fg);padding:8px 12px;font-size:15px;line-height:1.4;opacity:0;transition:opacity .25s;z-index:4}
+#toast.on{opacity:1}
+#fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .35s;z-index:5}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,#0000 0 2px,#0003 2px 3px)}
+</style></head><body>
+<div class="o" id="hud"><b>AIKA:FM</b><br>88.1 &nbsp;<span id="clk">00:00</span><br><span id="lv"></span></div>
+<div class="o" id="loc">loading…</div>
+<div class="o" id="help">WASD / arrows move · Space = board · E = enter · G = fade cam · C = 1st person · F9 = glitch log · touch: drag to steer</div>
+<div id="dlg" hidden><div id="dtx"></div><div id="dop"></div></div><button id="act" style="display:none"></button><div id="fade"></div><div class="o" id="toast"></div>
+<button id="sk">BOARD</button><button id="cm" style="bottom:116px">1ST P</button><button id="fd" style="bottom:168px">FADE</button>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script>
+const GLB="";
+const T=THREE,$=id=>document.getElementById(id);
+const VS=`varying vec3 vW;varying vec4 vCw;attribute vec4 aCw;uniform vec2 uRes,uWave;uniform float uSnap,uTime;
+void main(){vec3 q=position;if(uWave.y>0.){float k=clamp((q.x-uWave.x)/uWave.y,0.,1.);q.z+=(sin(k*7.-uTime*6.)*.2+sin(k*13.-uTime*9.7)*.06)*k;q.y+=(sin(k*5.-uTime*4.)*.05-.1*k)*k;}vec4 w=modelMatrix*vec4(q,1.);vW=w.xyz;vCw=aCw;vec4 p=projectionMatrix*viewMatrix*w;
+if(uSnap>.5)p.xy=floor(p.xy/p.w*uRes+.5)/uRes*p.w;gl_Position=p;}`;
+const FS=`uniform vec3 uCol,uFog;uniform sampler2D uTex;uniform float uExp,uSh;uniform float uWin,uEmit,uTime,uRoad,uAmb,uTile,uBr,uDbg,uTop,uTS;uniform vec4 uL[12];uniform vec3 uC[12];uniform float uCw,uFade;uniform vec4 uFN;uniform vec3 uOff;uniform vec3 uFA,uFB;uniform vec2 uFR;varying vec3 vW;varying vec4 vCw;
+vec3 T(float t,vec2 f){f=fract(f);vec3 tc=texture2D(uTex,(vec2(mod(t,4.),1.-floor(t/4.))+f*.97+.015)/vec2(4.,2.)).rgb;if(uSh>.5)tc=mix(tc,vec3(.66),.85*smoothstep(7.,17.,length(vW-cameraPosition)));return tc;}
+float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+void main(){if(uFade>.5){/* hole-fade: only fragments inside a tube around the camera->Aika line (and in front of her) dither away; radius uFR = (at Aika, at camera) */
+vec3 fab=uFB-uFA;float fL=max(length(fab),1e-3);vec3 fdr=fab/fL;vec3 frl=vW-uFA;float fs=dot(frl,fdr);
+if(fs<fL-.5){float fr=mix(uFR.y,uFR.x,clamp(fs/fL,0.,1.));float fa=1.-length(frl-fdr*fs)/fr;vec2 fq=mod(floor(gl_FragCoord.xy),2.);float ft=(mod(fq.x*2.+fq.y*3.,4.)+.5)/4.;if(fa>ft)discard;}}
+vec2 dW=fwidth(vW.xz/1.4);
+vec3 cr=cross(dFdx(vW),dFdy(vW));vec3 n=dot(cr,cr)>1e-10?normalize(cr):vec3(0.,1.,0.);
+vec3 c=uCol*(.8+.4*h(floor((vW.xz-uOff.xz)*1.5)+floor(vW.y*1.5)));vec3 e=vec3(0.);
+float sd=1.-abs(n.y),u=abs(n.z)>abs(n.x)?vW.x-uOff.x:vW.z-uOff.z;
+if(uRoad<.5){vec2 uv=(sd>.7?vec2(u,vW.y+9.5):vW.xz-uOff.xz)/(4.*uTS);if(uTile>1.5&&uTile<2.5&&sd>.7)uv=vec2(u/6.,(vW.y+9.5)/8.5);c=uCol*T(sd>.7?uTile:uTop,uv)*2.2;if(sd>.7)c*=.6+.4*smoothstep(-9.,4.,vW.y);}
+if(uFN.x>.5){/* FENCES: uFN = (variant, link size, weed height, -). 1 chain link, 2 chain link + weeds, 3 wooden planks. Holes are cut away, so you see straight through */
+float hy=vW.y+9.5;vec2 fg=vec2(u+hy,u-hy)/max(uFN.y,.1),fgw=fwidth(fg)+1e-4;
+if(sd>.5){
+if(uFN.x>2.5){float pi=floor(u/.75),pf=fract(u/.75);c=uCol*(.65+.55*h(vec2(pi,3.)))*(1.-.5*step(pf,.05))*(.8+.2*h(vec2(pi,floor(hy*3.))));}
+else{vec2 dw=.5-abs(fract(fg)-.5);float wire=max(step(dw.x,max(.07,fgw.x*.8)),step(dw.y,max(.07,fgw.y*.8)));
+vec2 fq=mod(floor(gl_FragCoord.xy),2.);float ft=(mod(fq.x*2.+fq.y*3.,4.)+.5)/4.;
+if(max(fgw.x,fgw.y)>.3)wire=step(ft,.4);/* too fine to resolve at this distance: screen-door it instead of shimmering */
+c=uCol*2.3*(.85+.3*h(floor(vec2(u,hy)*4.)));
+if(uFN.z>0.){float wh=uFN.z*(.3+.7*h(vec2(floor(u*2.2),5.)))+.35*h(floor(vec2(u,hy)*5.));if(hy<wh){c=vec3(.07,.2,.06)*(.7+.6*h(floor(vec2(u,hy)*7.)));wire=1.;}}
+if(wire<.5)discard;}}}
+if(uRoad>.5&&n.y>.8){if(uRoad<1.5){c=uCol*T(4.,vW.xz/4.)*1.3;float dx=min(abs(vW.x-30.),abs(vW.x-100.)),dz=min(abs(vW.z-20.),abs(vW.z-120.));
+float ln=max(step(dx,.25)*step(fract(vW.z/6.),.5),step(dz,.25)*step(fract(vW.x/6.),.5));c=mix(c,vec3(.7,.6,.2),ln*0.);}
+else if(uRoad<2.5){c=uCol*T(5.,vW.xz/4.)*1.3;}else if(uRoad>3.5){{vec2 ckw=dW+.001,cp=vW.xz/1.4;vec2 ci=2.*(abs(fract((cp-.5*ckw)*.5)-.5)-abs(fract((cp+.5*ckw)*.5)-.5))/ckw;float ck=.5-.5*ci.x*ci.y;c=mix(mix(uCol,vec3(.1,.1,.12),ck),(uCol+vec3(.1,.1,.12))*.5,smoothstep(9.,24.,length(vW-cameraPosition)));}}}
+if(uCw>.5&&uCw<1.5&&min(vCw.z,vCw.w)>.1){/* crosswalk ladder: vCw = (metres along UV u, along UV v, band size along u, along v); rails run down both long edges, rungs cross the thin side, the gaps are cut away to the asphalt */
+bool tu=vCw.z<vCw.w;
+float th=tu?vCw.z:vCw.w;
+float Ln=tu?vCw.w:vCw.z;
+float tt=tu?vCw.x:vCw.y;
+float ss=tu?vCw.y:vCw.x;
+float rail=.18*th;
+float nr=max(1.,floor((Ln-1.05)/2.45+.5));
+float kk=Ln/(nr*1.4+(nr+1.)*1.05);
+float rg=1.4*kk;
+float gg=1.05*kk;
+float sp=ss-gg;
+float ix=floor(sp/(rg+gg));
+float wr=sp-ix*(rg+gg);
+if(!(min(tt,th-tt)<rail||(sp>=0.&&ix<nr&&wr<rg)))discard;
+c=uCol*(.82+.3*h(floor(vW.xz*2.2)));if(h(floor(vW.xz*5.)+7.)>.94)c*=.55;}
+if(uCw>1.5){/* speed bump: black/yellow bars across the width, repeating along the long axis; an odd count so both ends are yellow */
+float sl=max(vCw.z,vCw.w);
+float sa=(vCw.z>=vCw.w)?vCw.x:vCw.y;
+float nb=floor(sl/1.9)*2.+1.;
+float bi=min(floor(sa/(sl/nb)),nb-1.);
+c=(mod(bi,2.)<.5?uCol:vec3(.07,.07,.09))*(.85+.25*h(floor(vW.xz*2.2)));}
+vec3 l=(vec3(.15,.18,.3)+vec3(.1,.13,.26)*(n.y*.5+.5)+vec3(.12,.14,.24)*max(dot(n,normalize(vec3(.3,.8,.4))),0.))*uBr+vec3(uAmb);
+for(int i=0;i<12;i++){vec3 d=uL[i].xyz-vW;l+=uC[i]*uL[i].w/(1.+dot(d,d)*.004);}
+if(uWin>0.&&sd>.7){vec2 g=vec2(u/2.4,vW.y/2.8),f=fract(g),id=floor(g)+uWin*7.;
+float w=step(.2,f.x)*step(f.x,.8)*step(.2,f.y)*step(f.y,.8);float on=step(.8,h(id));
+c=mix(c,c*.35,w*(1.-on));e+=w*on*vec3(1.,.72,.35)*.9;}
+e+=uEmit*vec3(.9,.05,.12)*(.35+.35*sin(uTime*3.));
+vec3 col=c*l*uExp+e;float d=length(vW-cameraPosition);col=mix(col,uFog,1.-exp(-d*d*.00006));
+if(uDbg>.5&&uDbg<1.5)col=c;else if(uDbg>1.5&&uDbg<2.5)col=n*.5+.5;else if(uDbg>2.5)col=l*.3;
+if(uSh>.5&&uDbg<.5){vec3 k=vec3(.6);col=mix(col,k+(1.-k)*(1.-exp(-max(col-k,0.)/(1.-k))),step(k,col));}
+vec2 q=mod(gl_FragCoord.xy,2.);float t=(mod(q.x*2.+q.y*3.,4.)+.5)/4.-.5;
+col=floor(col*31.+.5+t)/31.;gl_FragColor=vec4(col,1.);}`;
+
+const GFS=`uniform sampler2D uTex;varying vec3 vW;
+void main(){vec3 d=normalize(vW-cameraPosition);vec3 col=texture2D(uTex,vec2(atan(d.x,d.z)*.3183,.34+d.y*1.1)).rgb*1.15;
+vec2 q=mod(gl_FragCoord.xy,2.);float t=(mod(q.x*2.+q.y*3.,4.)+.5)/4.-.5;col=floor(col*31.+.5+t)/31.;gl_FragColor=vec4(col,1.);}`;
+const rd=new T.WebGLRenderer({antialias:false});document.body.prepend(rd.domElement);
+const sc=new T.Scene(),FOG=new T.Color(.03,.04,.09);sc.background=FOG;
+const cam=new T.PerspectiveCamera(65,1,.5,600);
+const U={uFA:{value:new T.Vector3()},uFB:{value:new T.Vector3()},uFR:{value:new T.Vector2(1.2,2.8)},uExp:{value:1},uSh:{value:0},uBr:{value:3.2},uDbg:{value:0},uTime:{value:0},uRes:{value:new T.Vector2()},uFog:{value:FOG},
+ uL:{value:Array.from({length:12},()=>new T.Vector4())},uC:{value:Array.from({length:12},()=>new T.Vector3())}};
+window.FH=U.uFR.value; /* dev: FH.set(radiusAtAika, radiusAtCamera) in the console to tune the see-through tube */
+const mat=(c,w=0,e=0,r=0,a=0,sn=1,t=0,tp=1,ts=1)=>new T.ShaderMaterial({uniforms:{...U,uWave:{value:new T.Vector2()},uCw:{value:0},uFade:{value:0},uFN:{value:new T.Vector4()},uOff:{value:new T.Vector3()},uCol:{value:new T.Color(...c)},uWin:{value:w},uEmit:{value:e},uRoad:{value:r},uAmb:{value:a},uSnap:{value:sn},uTile:{value:t},uTop:{value:tp},uTS:{value:ts}},vertexShader:VS,fragmentShader:FS,side:T.DoubleSide,extensions:{derivatives:true}});
+function rs(){const h=240,w=Math.round(h*innerWidth/innerHeight);rd.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();U.uRes.value.set(w,h).multiplyScalar(.5)}
+addEventListener('resize',rs);rs();
+
+const K={},tch={t:0,s:0};let skate=false,indoors=false,sizeK=1;
+addEventListener('keydown',e=>{if(Dlg.open)return;K[e.code]=1;if(e.code==='Space'&&!indoors)skate=!skate;if(e.code==='KeyE'&&!e.repeat&&window.AIKA.act)window.AIKA.act();},true);
+addEventListener('keyup',e=>K[e.code]=0);
+$('sk').onclick=()=>{if(!Dlg.open&&!indoors)skate=!skate};
+const LV=[1,2.2,4,8],LN=['night','dusk','bright','preview'],st=()=>{$('lv').textContent='light: '+LN[LV.indexOf(U.uBr.value)]+' · view '+U.uDbg.value+(sizeK!==1?' · size x'+sizeK:'')},setBr=v=>{U.uBr.value=v;const k=Math.min(v,4)-1;FOG.setRGB(.03+.05*k,.04+.06*k,.09+.12*k);st()};setBr(4);
+let t0=null;const cl=(v,a,b)=>Math.max(a,Math.min(b,v));
+addEventListener('touchstart',e=>{if(e.target.tagName==='BUTTON'||e.target.closest('#dlg'))return;t0=[e.touches[0].clientX,e.touches[0].clientY]},{passive:true});
+addEventListener('touchmove',e=>{if(!t0)return;const c=e.touches[0];tch.s=-cl((c.clientX-t0[0])/50,-1,1);tch.t=cl(-(c.clientY-t0[1])/50,-.5,1)},{passive:true});
+addEventListener('touchend',()=>{t0=null;tch.t=tch.s=0});
+
+// ===== Dialogue helper: await Dlg.say(text) / Dlg.choice(text,[labels]) -> index / Dlg.yesNo(text) -> bool =====
+const Dlg=(()=>{const el=$('dlg'),tx=$('dtx'),op=$('dop');let st=null;
+ const type=(t,done)=>{let i=0;tx.textContent='';const id=setInterval(()=>{tx.textContent=t.slice(0,++i);if(i>=t.length){clearInterval(id);st.typing=null;done&&done()}},22);st.typing={id,t,done}};
+ const skip=()=>{const y=st&&st.typing;if(!y)return false;clearInterval(y.id);tx.textContent=y.t;st.typing=null;y.done&&y.done();return true};
+ const close=v=>{const r=st.res;st=null;el.hidden=true;Dlg.open=false;op.innerHTML='';r(v)};
+ const sel=i=>{st.i=(i+st.o.length)%st.o.length;[...op.children].forEach((b,k)=>b.classList.toggle('sel',k===st.i))};
+ const show=(text,opts)=>new Promise(res=>{for(const k in K)K[k]=0;tch.t=tch.s=0;st={res,o:opts,i:0};Dlg.open=true;$('toast').classList.remove('on');el.hidden=false;op.innerHTML='';
+  type(text,()=>{opts.forEach(o=>{const b=document.createElement('button');b.className='op';b.textContent=o.label;b.onclick=()=>close(o.value);op.appendChild(b)});sel(0)})});
+ addEventListener('keydown',e=>{if(!st)return;const k=e.code;
+  if(k==='ArrowUp'||k==='KeyW'||k==='ArrowLeft'||k==='KeyA')sel(st.i-1);else if(k==='ArrowDown'||k==='KeyS'||k==='ArrowRight'||k==='KeyD')sel(st.i+1);
+  else if(k==='Enter'||k==='Space'||k==='KeyE'){if(!skip()&&op.children.length)close(st.o[st.i].value)}});
+ el.addEventListener('pointerdown',e=>{if(st&&e.target===tx)skip()});
+ return{open:false,choice:(t,o)=>show(t,o.map((l,i)=>typeof l==='string'?{label:l,value:i}:l)),say:t=>show(t,[{label:'\u25b6',value:1}]),yesNo:t=>show(t,[{label:'Yes',value:true},{label:'No',value:false}]),async run(seq){for(const s of seq)await Dlg.say(s)}}})();
+const toast=(s,ms=2800)=>{const e=$('toast');e.textContent=s;e.classList.add('on');clearTimeout(toast.id);toast.id=setTimeout(()=>e.classList.remove('on'),ms)};
+const er=e=>{console.error(e);$('loc').textContent=location.protocol==='file:'?'needs a local server (see README)':'could not load models'},GL=new T.GLTFLoader();
+GL.load('assets/world.glb',c=>{window.__WORLD=c.scene;GL.load('assets/aika.glb',a=>init(new T.Group(),a.scene),undefined,er)},undefined,er);
+
+function init(root,AK){
+ const BUS_LIFT=.07;['BusStopUptown','BusStopDowntown'].forEach(n=>{const o=root.getObjectByName(n);if(o)o.position.y+=BUS_LIFT});
+ sc.add(root);root.updateMatrixWorld(true);
+ {const cv=document.createElement('canvas');cv.width=256;cv.height=128;const x=cv.getContext('2d');let sd=3;
+  const r=()=>(sd=sd*16807%2147483647)/2147483647,g=v=>'rgb('+v+','+v+','+(v+8)+')',R=(a,b,w,h,v)=>{x.fillStyle=g(v|0);x.fillRect(a|0,b|0,Math.max(1,w|0),Math.max(1,h|0))};
+  for(let t=0;t<8;t++){const ox=t%4*64,oy=(t>>2)*64,S=(n,lo,hi)=>{for(let i=0;i<n;i++)R(ox+r()*64,oy+r()*64,1+r()*2,1,lo+r()*(hi-lo))},
+   B=(bx,j,v)=>{const w=Math.min(15,64-bx);R(ox+bx,oy+j*8,w,7,v);if(w<15)R(ox,oy+j*8,15-w,7,v)};
+   if(t===0){R(ox,oy,64,64,140);for(let j=0;j<8;j++)for(let i=0;i<4;i++)B((i*16+(j%2)*8)%64,j,170+r()*70)}
+   if(t===1){R(ox,oy,64,64,205);S(300,150,235);R(ox,oy,64,1,150);R(ox,oy+32,64,1,160);R(ox,oy,1,64,160);R(ox+32,oy,1,64,170)}
+   if(t===2){R(ox,oy,64,64,215);R(ox,oy,64,14,110);for(let i=0;i<8;i+=2)R(ox+i*8,oy,8,14,235);R(ox+4,oy+20,56,40,70);R(ox+31,oy+20,2,40,150);R(ox+4,oy+20,56,2,150);for(let i=0;i<6;i++)R(ox+8+i*4,oy+24+i*6,6,2,115)}
+   if(t===3){for(let i=0;i<64;i+=4){R(ox+i,oy,2,64,215);R(ox+i+2,oy,2,64,165)}S(80,120,200)}
+   if(t===4){R(ox,oy,64,64,180);S(500,130,235)}
+   if(t===5){R(ox,oy,64,64,205);S(150,170,225);R(ox,oy,64,1,140);R(ox,oy,1,64,140);R(ox,oy+32,64,1,150);R(ox+32,oy,1,64,150)}
+   if(t===6){R(ox,oy,64,64,200);S(400,165,230)}
+   if(t===7){R(ox,oy,64,64,170);S(500,70,220)}}
+  const tx=new T.CanvasTexture(cv);tx.magFilter=tx.minFilter=T.NearestFilter;tx.generateMipmaps=false;U.uTex={value:tx}}
+ let X0=-130,X1=185,Z0=-170,Z1=240;const GY=-9.5,ground=[],coll=[],parkBowl=[],INTM={},lights=[],spots=[],V=(x,y,z)=>new T.Vector3(x,y,z);let streets,ni=0;let sigTick=()=>{};let signMat=()=>null;const PLACES=[],BARR=[]; // Barrier_* meshes from the world GLB (resolved to WARN keys once WARN exists)
+ // ===================== WORLD (AikaFM.glb) =====================
+ // Blender units are metres; the engine was tuned for a 3.1-unit Aika. Scale the world by 3.1/1.47 so every engine constant stays valid.
+ {const Wd=window.__WORLD,WU=3.1/1.47,STREET_Y=-9.59;Wd.scale.setScalar(WU);Wd.position.y=GY-STREET_Y*WU;sc.add(Wd);Wd.updateMatrixWorld(true);
+   {const r=Wd.getObjectByName('Aika_Ruler');if(r)r.parent.remove(r);} // scale reference only, never loaded
+  // palette by material name (edit freely) : [rgb], tile, kind  (ground = walkable pattern, lit = unlit glow, glass = dark pane)
+  const P0=(c,t=6,k='')=>({c,t,k}),TC={
+   street:P0([.12,.12,.15],4,'road'),crosswalk:P0([.62,.62,.66],5,'floor'),sidewalk:P0([.3,.3,.34],5,'floor'),parkinglot:P0([.15,.15,.18],5,'floor'),grass:P0([.07,.2,.1],4,'grass'),
+   ashhouse:P0([.3,.22,.2],4),bank:P0([.36,.34,.3]),carrierstation:P0([.3,.3,.34]),flowershop:P0([.4,.25,.3],4),glassworks:P0([.3,.2,.16],0),marble:P0([.5,.5,.52]),postoffice:P0([.32,.3,.36]),supermarket:P0([.36,.38,.34]),
+   radiotower:P0([.45,.15,.15]),radiostation:P0([.4,.3,.3],0),gasstation:P0([.4,.38,.3]),laundromat:P0([.3,.34,.4]),pizzaria:P0([.4,.25,.2]),deli:P0([.36,.3,.25]),salon:P0([.4,.3,.4]),bar:P0([.3,.22,.2],0),barroof:P0([.2,.16,.16]),
+   apartments:P0([.09,.1,.15],3,'city'),billboard:P0([.3,.3,.35]),skatepark:P0([.34,.34,.38],4),bridge:P0([.3,.3,.34]),watertower:P0([.3,.25,.2]),ladder:P0([.4,.4,.45]),
+   hedges:P0([.06,.2,.1],4),deciduous:P0([.07,.2,.1],4),evergreens:P0([.05,.16,.09],4),wood:P0([.3,.2,.12]),fence:P0([.3,.32,.36]),metal:P0([.5,.52,.56]),mattemetal:P0([.35,.37,.4]),lamppost:P0([.2,.2,.24]),
+   yellow:P0([.8,.7,.1]),'bridge.001':P0([.3,.3,.34]),gazebofloor:P0([.3,.2,.12]),
+    light:P0([1,.85,.5],6,'lit'),redlight:P0([1,.15,.12],6,'lit'),greenlight:P0([.2,1,.4],6,'lit'),yellowlight:P0([1,.8,.15],6,'lit'),opensign:P0([1,.3,.3],6,'lit'),dinersign:P0([.95,.9,.78],6,'lit'),gasstationsign:P0([1,.6,.12],6,'lit'),signmural:P0([.3,.34,.4]),barsign:P0([1,.3,.4],6,'lit'),delisign:P0([.2,.5,.3],6,'lit'),salonsign:P0([.6,.3,.9],6,'lit'),flowershopawning:P0([.76,.23,.39],2),skateparkawning:P0([.2,.25,.3],2),airpumps:P0([.2,.3,.5]),walksign:P0([.9,.9,1],6,'lit'),videorentalsign:P0([1,.3,.9],6,'lit'),
+   stoplightframe:P0([.15,.15,.17]),stopsign:P0([.7,.1,.1]),deadend:P0([.8,.7,.1]),noentry:P0([.7,.1,.1]),speedbump:P0([.8,.7,.1]),trafficcone:P0([.9,.35,.1]),hydrants:P0([.7,.12,.1]),
+   shopcart:P0([.55,.57,.6]),shopcartwheel:P0([.15,.15,.17]),cartwheel:P0([.15,.15,.17]),wafflertrashcan:P0([.3,.35,.35]),waffletrashcan:P0([.3,.35,.35]),vendingmachine:P0([.6,.1,.15]),dumpsters:P0([.1,.24,.15]),payphone:P0([.2,.3,.5]),
+   glass:P0([.1,.14,.26],6,'glass'),drivethruwindow:P0([.1,.14,.26],6,'glass'),door:P0([.3,.22,.18]),ladiesroomdoor:P0([.3,.22,.18]),mensroomdoor:P0([.3,.22,.18]),chippedpaint:P0([.5,.45,.4]),clockpost:P0([.5,.5,.5]),clockfaces:P0([.9,.9,.8],6,'lit'),
+   buslinenum:P0([.2,.35,.5]),busroute:P0([.8,.8,.85]),busstop:P0([.2,.35,.5]),busstopad:P0([.8,.8,.85]),newsawning:P0([.7,.2,.2],2),pizzaawning:P0([.7,.2,.2],2),newspapers:P0([.5,.5,.55]),booksdisplay:P0([.4,.3,.5]),communitymailers:P0([.2,.3,.6]),localmailers:P0([.2,.3,.6]),green:P0([.1,.3,.15]),train:P0([.55,.57,.62]),trainfront:P0([.7,.6,.15]),trainback:P0([.45,.47,.52]),traindoors:P0([.35,.37,.42]),trainbrand:P0([.7,.15,.15]),trainwindows:P0([.1,.14,.26],6,'glass'),traintracks:P0([.28,.22,.18],6,'grass'),treeline:P0([.04,.11,.07],4),foodtruck:P0([.75,.35,.15]),foodtruckawning:P0([.7,.2,.2],2),carwindows:P0([.1,.14,.26],6,'glass'),headlightsgrill:P0([.75,.75,.65]),taillightstrunk:P0([.55,.08,.08]),wheel:P0([.08,.08,.09]),'wheel.001':P0([.08,.08,.09]),flag:P0([.6,.12,.15]),white:P0([.8,.8,.82]),crossingsign:P0([.85,.85,.8]),speedbumpsign:P0([.8,.7,.1]),shops:P0([.34,.28,.3]),shopssigns:P0([.95,.85,.6],6,'lit'),megamartsign:P0([1,.55,.15],6,'lit'),coinmachine:P0([.55,.57,.6])};
+  const unknown=new Set(),mk=(nm,onTop)=>{const q=TC[nm]||(nm.startsWith('streetsign')?P0([.1,.4,.2]):null);if(!q){unknown.add(nm);return mat([.45,.45,.5],0,0,0,0,1,6)}
+   if(q.k==='lit'||q.k==='glass')return new T.MeshBasicMaterial({color:new T.Color(...q.c),fog:false});
+   if(q.k==='road')return mat(q.c,0,0,1,0,0,q.t);if(q.k==='floor')return mat(q.c,0,0,2,0,0,q.t);if(q.k==='grass')return mat(q.c,0,0,0,0,0,q.t);
+   if(q.k==='city')return mat(q.c,++ni,0,0,0,1,q.t);return mat(q.c,0,0,0,0,1,q.t)};
+  const intOf=o=>{for(let p=o;p&&p!==Wd;p=p.parent)if(p.name.startsWith('INT_'))return p.name},isInt=o=>{for(let p=o;p&&p!==Wd;p=p.parent)if(p.name.startsWith('INT_'))return true;return false},topW=o=>{let p=o;while(p.parent&&p.parent!==Wd)p=p.parent;return p};
+  const NOCOLL=new Set(['cityinthedistance','traintracks','powerlines','bridgeandoverpass','watertower']),stats={ground:0,coll:0,hidden:0};
+  // Backdrop = 4 walls around the map (normals inward). Re-unwraps UVs as one panorama strip by position, then paints far-off city lights.
+ const farCity=o=>{o.updateWorldMatrix(true,false);const g=o.geometry.index?o.geometry.toNonIndexed():o.geometry,ps=g.attributes.position,M=o.matrixWorld,w=new T.Vector3(),W=[];
+  let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9,y0=1e9,y1=-1e9;
+  for(let i=0;i<ps.count;i++){w.fromBufferAttribute(ps,i).applyMatrix4(M);W.push([w.x,w.y,w.z]);x0=Math.min(x0,w.x);x1=Math.max(x1,w.x);z0=Math.min(z0,w.z);z1=Math.max(z1,w.z);y0=Math.min(y0,w.y);y1=Math.max(y1,w.y)}
+  const LX=x1-x0,LZ=z1-z0,PR=2*(LX+LZ),uv=new Float32Array(ps.count*2);
+  for(let i=0;i<ps.count;i+=3){const cx=(W[i][0]+W[i+1][0]+W[i+2][0])/3,cz=(W[i][2]+W[i+1][2]+W[i+2][2])/3,d=[cz-z0,x1-cx,z1-cz,cx-x0],wl=d.indexOf(Math.min(...d));
+   for(let k=0;k<3;k++){const[x,y,z]=W[i+k];const u=[x-x0,LX+(z-z0),LX+LZ+(x1-x),2*LX+LZ+(z1-z)][wl];uv[(i+k)*2]=u/PR;uv[(i+k)*2+1]=(y-y0)/(y1-y0)}}
+  const ng=g===o.geometry?g.clone():g;ng.setAttribute('uv',new T.BufferAttribute(uv,2));if(o.geometry!==ng)o.geometry.dispose();o.geometry=ng;
+  // texture 4096x512 (about 0.55 world units per texel both ways); lights fill the bottom ~25%, starting right at street level so they read as a distant skyline
+  const TW=4096,TH=512,c=document.createElement('canvas');c.width=TW;c.height=TH;const q=c.getContext('2d');let s=1337;
+  const R=()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+  q.fillStyle='rgb(8,10,23)';q.fillRect(0,0,TW,TH);                                   // same colour as the scene background
+  let gr=q.createLinearGradient(0,TH,0,TH-190);gr.addColorStop(0,'rgba(150,90,70,.5)');gr.addColorStop(.5,'rgba(60,45,80,.22)');gr.addColorStop(1,'rgba(60,45,80,0)');q.fillStyle=gr;q.fillRect(0,TH-190,TW,190); // horizon glow
+  const COL=['255,205,130','255,190,110','255,230,180','255,205,130','200,220,255','255,120,100'],dot=(x,y,sz,col,a)=>{q.fillStyle=`rgba(${col},${a*.2})`;q.fillRect(x-sz,y-sz,sz*3,sz*3);q.fillStyle=`rgba(${col},${a})`;q.fillRect(x,y,sz,sz)};
+  for(let k=0;k<150;k++){const cx=R()*TW,cw=40+R()*260,hg=20+R()*110,n=Math.floor(cw*hg/38);       // lit districts
+   for(let i=0;i<n;i++)dot((cx+(R()-.5)*cw)|0,(TH-9-Math.pow(R(),1.5)*hg)|0,2+(R()<.15?1:0),COL[(R()*COL.length)|0],.45+R()*.55)}
+  for(let k=0;k<40;k++){let x=R()*TW;const y=TH-14-R()*40,len=120+R()*500,st=7+R()*7,sl=(R()-.5)*.03;for(let i=0;i<len/st;i++){x+=st;dot(x|0,(y+i*st*sl)|0,2,'255,200,120',.9)}} // rows of streetlights
+  for(let k=0;k<8;k++)dot((R()*TW)|0,(TH-90-R()*70)|0,3,'255,60,60',1);                // tower beacons
+  gr=q.createLinearGradient(0,TH-26,0,TH);gr.addColorStop(0,'rgba(1,2,6,0)');gr.addColorStop(1,'rgba(1,2,6,.9)');q.fillStyle=gr;q.fillRect(0,TH-26,TW,26); // dark treeline at the bottom
+  const tx=new T.CanvasTexture(c);tx.minFilter=T.LinearMipmapLinearFilter;tx.magFilter=T.LinearFilter;tx.wrapS=tx.wrapT=T.ClampToEdgeWrapping;
+  o.material=new T.MeshBasicMaterial({map:tx,fog:false,side:T.DoubleSide,depthWrite:false});o.renderOrder=-10;o.frustumCulled=false};
+   {const apt=Wd.getObjectByName('INT_Apt');if(apt){Wd.updateMatrixWorld(true);for(const nm of['Takeout','FridgeLight']){const o=Wd.getObjectByName(nm);if(o&&o.parent!==apt){apt.attach(o);console.log('[world] moved',nm,'into INT_Apt (parent it in Blender to silence this)')}}}}
+   Wd.traverse(o=>{if(!o.isMesh)return;if(isInt(o)){o.visible=false;stats.hidden++;const ip=intOf(o);(INTM[ip]=INTM[ip]||[]).push(o);return}
+    if(topW(o).name.toLowerCase()==='backdrop'){farCity(o);return}
+    {let bp=o;while(bp&&bp!==Wd&&!/^barrier/i.test(bp.name))bp=bp.parent; // Barrier_<Key> mesh, or a mesh inside a group named that
+     if(bp&&bp!==Wd){const key=bp.name.toLowerCase().replace(/^barrier[\W_]*/,'').replace(/[^a-z]/g,''),m0=((o.material&&o.material.name)||'').toLowerCase();o.userData.barKey=key;BARR.push(o);
+      if(TC[m0]){o.userData.barVisible=1} // a Barrier_ node with real, palette-coloured geometry (the renamed Woods trees) stays visible: it still blocks and triggers the turn-around, and falls through to the normal material/collision handling below
+      else{o.material=new T.MeshBasicMaterial({side:T.DoubleSide,transparent:true,opacity:0,depthWrite:false,colorWrite:false}); // plain wall (Barrier_Pylons etc): double-sided so it blocks both ways, and completely transparent
+       o.visible=false;o.userData.noCam=1;coll.push(o);return}}}
+   const mn=((o.material&&o.material.name)||'').toLowerCase(),top=topW(o).name.toLowerCase();o.userData.mn=mn;o.material=mk(mn);
+   if(top==='streets'){ground.push(o);stats.ground++;o.userData.road=mn==='street';if(mn==='street')streets=o}
+   else if(/skatepark/.test(top)&&mn!=='fence'&&mn!=='billboard'&&mn!=='skatepark'){ground.push(o);o.userData.bowl=1;parkBowl.push(o);stats.ground++}
+   else if(top==='traingatearm'){}
+   else if(mn==='speedbump'){ground.push(o);o.userData.stepUp=1;stats.ground++} // rideable: Aika goes over it instead of through it
+   else if(mn==='gazebofloor'){ground.push(o);o.userData.stepUp=1;stats.ground++} // walkable: Aika steps up onto it
+   else if(!NOCOLL.has(top)){if(mn==='fence')o.material.side=T.DoubleSide; // one-sided fence planes must block from both sides
+    coll.push(o);stats.coll++}});
+  // movement bounds from the street mesh
+  const sbx=new T.Box3().setFromObject(streets);X0=sbx.min.x-10;X1=sbx.max.x+10;Z0=sbx.min.z-10;Z1=sbx.max.z+10;
+  console.log('[world] scale',WU.toFixed(3),'bounds',X0.toFixed(0),X1.toFixed(0),Z0.toFixed(0),Z1.toFixed(0),'ground',stats.ground,'solid',stats.coll,'hidden interior meshes',stats.hidden,'| materials without a palette entry:',[...unknown].join(','));
+  // ===== SIGNS: low-res canvas lettering painted onto the flat sign meshes (see SIGNS table below for the text/colours of each one).
+  // UVs from Blender are ignored: every flat, mostly-vertical piece of a sign mesh gets its own 0..1 mapping, turned to face away from the building
+  // (or, for free-standing signs, away from the sign's own centre) so text never mirrors. Pieces that aren't a big vertical face (tops, edges, undersides)
+  // sample the canvas's bottom-left pixel, so each draw() fills the whole canvas with the colour those surfaces should be.
+  {const FONT='Impact,"Arial Black","Arial Narrow",sans-serif',
+   HAND='"Segoe Script","Bradley Hand","Snell Roundhand","Brush Script MT","Marker Felt","Comic Sans MS",cursive', // handwriting stack: first one the device has wins
+   fit=(g,t,cx,cy,mw,mh,col,ol,fam=FONT,wt='900')=>{let s=mh;g.textAlign='center';g.textBaseline='middle';for(;s>5;s--){g.font=wt+' '+s+'px '+fam;if(g.measureText(t).width<=mw)break}
+    if(ol){g.fillStyle=ol;for(const[dx,dy]of[[-1,0],[1,0],[0,-1],[0,1]])g.fillText(t,cx+dx,cy+dy)}g.fillStyle=col;g.fillText(t,cx,cy)},
+   stack=(g,t,cx,y0,y1,mw,col,ol)=>{const ch=(y1-y0)/t.length;[...t].forEach((c,i)=>fit(g,c,cx,y0+ch*(i+.5),mw,ch*.88,col,ol))}, // letters stacked top to bottom
+   glow=(g,col,fn)=>{g.save();g.shadowColor=col;g.shadowBlur=4;fn();g.restore()},
+   SIGNS={
+    signmural:{ref:'owner',dim:.85,draw:(g,w,h)=>{ // painted on the laundromat's front wall: suds bubbles + stars behind a handwritten name
+      g.fillStyle='#3d4858';g.fillRect(0,0,w,h);
+      g.strokeStyle='#8fe9f2';g.lineWidth=1;for(let i=0;i<14;i++){const x=(i*61+17)%w,y=(i*37+9)%h,r=2+(i*5)%5;g.beginPath();g.arc(x,y,r,0,7);g.stroke()}
+      g.fillStyle='#ffe066';for(let i=0;i<9;i++){const x=(i*83+31)%w,y=(i*29+5)%h;g.fillRect(x,y,2,2);g.fillRect(x-1,y+.5,4,1);g.fillRect(x+.5,y-1,1,4)}
+      fit(g,"Wash O' Rama",w*.5,h*.52,w*.86,h*.82,'#ff8cc4','#1a2230',HAND,'700')}},
+    gasstationsign:{ref:'self',draw:(g,w,h)=>{ // standing price sign, lit
+      g.fillStyle='#16110a';g.fillRect(0,0,w,h);g.fillStyle='#ff9a1f';g.fillRect(2,2,w-4,h*.42);
+      fit(g,'GAS N GO',w/2,h*.23,w-12,h*.3,'#fff3c4');fit(g,'REG $1.49',w/2,h*.68,w-12,h*.3,'#ffd070');fit(g,'OPEN 24 HRS',w/2,h*.91,w-14,h*.14,'#8fe9f2')}},
+    videorentalsign:{ref:'owner',place:'Video Plus',draw:(g,w,h,asp)=>{ // lit magenta/cyan neon
+      g.fillStyle='#16041c';g.fillRect(0,0,w,h);
+      if(asp>3.2)fit(g,'VIDEO PLUS',w/2,h/2,w-10,h*.7,'#ff5cd0','#5a1060');else{fit(g,'VIDEO',w/2,h*.3,w-8,h*.4,'#ff5cd0','#5a1060');fit(g,'PLUS',w/2,h*.74,w-8,h*.4,'#6ff3ff','#10505a')}}},
+    dinersign:{ref:'self',draw:(g,w,h,asp)=>{ // standing diner sign, red neon on cream
+      g.fillStyle='#f2e6c8';g.fillRect(0,0,w,h);g.strokeStyle='#d8261c';g.lineWidth=2;g.strokeRect(2,2,w-4,h-4);
+      if(asp>2.4)fit(g,"SAM'S DINER",w/2,h/2,w-12,h*.6,'#d8261c');else{fit(g,"SAM'S",w/2,h*.3,w-10,h*.38,'#d8261c');fit(g,'DINER',w/2,h*.72,w-10,h*.4,'#d8261c')}}},
+    opensign:{ref:'owner',draw:(g,w,h,asp)=>{ // diner's OPEN sign: red neon in a blue frame (stacked letters if the face turns out to be tall)
+      g.fillStyle='#08080e';g.fillRect(0,0,w,h);g.strokeStyle='#2a3cff';g.lineWidth=2;glow(g,'#2a3cff',()=>g.strokeRect(3,3,w-6,h-6));
+      glow(g,'#ff2a2a',()=>asp<.8?stack(g,'OPEN',w/2,6,h-6,w-12,'#ff4030'):fit(g,'OPEN',w/2,h/2,w-16,h*.58,'#ff4030'))}},
+    circleopensign:{ref:'self',h:64,align:true,front:'outward',back:'mirror',draw:(g,w,h)=>{ // laundromat's hanging oval: red OPEN inside two blue neon arcs, like the reference photo
+      g.fillStyle='#07070c';g.fillRect(0,0,w,h);const cx=w/2,cy=h/2,rx=w*.44,ry=h*.4,P=Math.PI;g.lineWidth=3;g.strokeStyle='#2a3cff';
+      glow(g,'#2a3cff',()=>{g.beginPath();g.ellipse(cx,cy,rx,ry,0,P,1.88*P);g.stroke();g.beginPath();g.ellipse(cx,cy,rx,ry,0,0,.88*P);g.stroke()});
+      glow(g,'#ff2a2a',()=>fit(g,'OPEN',cx,cy,w*.72,h*.46,'#ff4030',null,'"Arial Narrow",Arial,sans-serif','bold'))}},
+    barsign:{ref:'self',draw:(g,w,h)=>{ // tall box sign, stacked letters
+      g.fillStyle='#0c0710';g.fillRect(0,0,w,h);glow(g,'#ff3a60',()=>stack(g,'BAR',w/2,5,h-5,w-8,'#ff4a70'))}},
+    delisign:{ref:'owner',place:'Wheaton Deli',draw:(g,w,h)=>{
+      g.fillStyle='#10392a';g.fillRect(0,0,w,h);g.strokeStyle='#e8c872';g.lineWidth=2;g.strokeRect(2,2,w-4,h-4);
+      fit(g,'WHEATON',w/2,h*.3,w-14,h*.3,'#f3e2a6');fit(g,'DELI',w/2,h*.72,w-14,h*.44,'#ffd24a')}},
+    salonsign:{ref:'owner',place:'SuperClips',draw:(g,w,h)=>{
+      g.fillStyle='#4a1f7c';g.fillRect(0,0,w,h);g.fillStyle='#ffd23f';g.fillRect(0,h-5,w,3);
+      fit(g,'SUPER',w/2,h*.28,w-14,h*.36,'#ffffff');fit(g,'CLIPS',w/2,h*.64,w-14,h*.4,'#ffd23f')}},
+    flowershopawning:{ref:'none',place:'Flower King',draw:(g,w,h)=>{ // awning front: pink fabric, cream lettering, little gold crown
+      g.fillStyle='#c23a64';g.fillRect(0,0,w,h);g.fillStyle='#ffd23f';const cx=w*.2,cy=h*.5,s=h*.34;g.beginPath();g.moveTo(cx-s*1.2,cy+s);g.lineTo(cx-s*1.2,cy-s*.6);g.lineTo(cx-s*.6,cy);g.lineTo(cx,cy-s);g.lineTo(cx+s*.6,cy);g.lineTo(cx+s*1.2,cy-s*.6);g.lineTo(cx+s*1.2,cy+s);g.closePath();g.fill();
+      fit(g,'FLOWER KING',w*.6,h*.5,w*.56,h*.74,'#fff1c9','#6a1230')}},
+    skateparkawning:{ref:'owner',draw:(g,w,h)=>{ // skate park awning front
+      g.fillStyle='#0e1620';g.fillRect(0,0,w,h);fit(g,'KNEE DEEP SK8',w/2,h/2,w*.5,h*.8,'#ffd23f','#ff3c8e')}},
+    pizzaawning:{ref:'owner',place:"Valerio's",draw:(g,w,h)=>{ // Valerio's: dark board, red border, white script, red swoosh (the awning's other faces pick up the border red)
+      g.fillStyle='#7a1c28';g.fillRect(0,0,w,h);g.fillStyle='#17151a';g.fillRect(2,2,w-4,h-4);
+      fit(g,"Valerio's",w*.5,h*.46,w*.72,h*.72,'#f4f0e8','',HAND,'italic 400');
+      g.strokeStyle='#c8283c';g.lineWidth=2;g.beginPath();g.moveTo(w*.2,h*.86);g.quadraticCurveTo(w*.5,h*.64,w*.82,h*.82);g.stroke()}}},
+   paint=(o,cfg)=>{
+    const g0=o.geometry.index?o.geometry.toNonIndexed():o.geometry,ps=g0.attributes.position,nT=ps.count/3|0;o.updateWorldMatrix(true,false);
+    const tri=[];for(let i=0;i<nT;i++){const a=[0,1,2].map(k=>V(0,0,0).fromBufferAttribute(ps,i*3+k).applyMatrix4(o.matrixWorld)),c=a[1].clone().sub(a[0]).cross(a[2].clone().sub(a[0]));tri.push({a,n:c.clone().normalize(),ar:c.length()/2})}
+    const par=tri.map((_,i)=>i),fd=i=>{while(par[i]!==i)i=par[i]=par[par[i]];return i},vm=new Map();
+    tri.forEach((t,i)=>t.a.forEach(p=>{const k=Math.round(p.x*500)+','+Math.round(p.y*500)+','+Math.round(p.z*500),l=vm.get(k)||[];l.forEach(j=>{if(tri[j].n.dot(t.n)>.98)par[fd(i)]=fd(j)});l.push(i);vm.set(k,l)}));
+    const cm=new Map();tri.forEach((t,i)=>{const r=fd(i),c=cm.get(r)||{t:[],ar:0,n:V(0,0,0),c:V(0,0,0)};c.t.push(t);c.ar+=t.ar;c.n.addScaledVector(t.n,t.ar);t.a.forEach(p=>c.c.addScaledVector(p,t.ar/3));cm.set(r,c)});
+    const comps=[...cm.values()].filter(c=>{c.n.normalize();c.c.divideScalar(c.ar);if(Math.abs(c.n.y)>=.5)return false;if(!cfg.maxW)return true;const r=V(0,1,0).cross(c.n).normalize();let a=1e9,b=-1e9;c.t.forEach(t=>t.a.forEach(p=>{const u=p.dot(r);a=Math.min(a,u);b=Math.max(b,u)}));return b-a<=cfg.maxW}), // maxW: skip faces wider than this (big wall panels sharing a sign's material)
+    big=Math.max(0,...comps.map(c=>c.ar)),use=comps.filter(c=>c.ar>=big*.5); // only the big faces get lettering (not end caps or edges)
+    const all=new T.Box3().setFromObject(o).getCenter(V(0,0,0));let own=o.parent;while(own&&!/^LOC_/.test(own.name))own=own.parent;const ref=cfg.ref==='owner'&&own?new T.Box3().setFromObject(own).getCenter(V(0,0,0)):all;
+    const uv=new Float32Array(nT*6).fill(.002);let asp=1,best=0;
+    let OUT;use.forEach(c=>{const d=c.c.clone().sub(ref);if(cfg.ref!=='none'&&c.n.x*d.x+c.n.z*d.z<0)c.n.negate();
+     let flip=false;if(cfg.front==='outward'){ /* sign inside an INT_ room: the face pointing away from the room's centre is the front. Other face: cfg.back 'dark' = unpainted (dark oval), 'mirror' = same art reversed, as seen through the sign */
+      if(OUT===undefined){OUT=null;let ip=o.parent;while(ip&&!/^INT_/.test(ip.name))ip=ip.parent;if(ip){const ic=new T.Box3().setFromObject(ip).getCenter(V(0,0,0));OUT=all.clone().sub(ic);OUT.y=0;if(OUT.lengthSq()>1e-6)OUT.normalize();else OUT=null}}
+      if(OUT&&c.n.x*OUT.x+c.n.z*OUT.z<0){if(cfg.back==='dark')return;flip=true}}
+     const r=V(0,1,0).cross(c.n).normalize();
+     let ang=0;if(cfg.align){let su=0,sv=0,k=0,a=0,b=0,e=0;c.t.forEach(t=>t.a.forEach(p=>{su+=p.dot(r);sv+=p.y;k++}));su/=k;sv/=k;c.t.forEach(t=>t.a.forEach(p=>{const x=p.dot(r)-su,y=p.y-sv;a+=x*x;b+=y*y;e+=x*y}));ang=.5*Math.atan2(2*e,a-b)} // align=true: lay the artwork along the face's own long axis (for tilted ovals)
+     ang-=(cfg.rot||0)*Math.PI/180;const ca=Math.cos(ang),sa=Math.sin(ang),uu=p=>p.dot(r)*ca+p.y*sa,vv=p=>-p.dot(r)*sa+p.y*ca; // rot = extra degrees clockwise
+     let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9;c.t.forEach(t=>t.a.forEach(p=>{const u=uu(p),v=vv(p);u0=Math.min(u0,u);u1=Math.max(u1,u);v0=Math.min(v0,v);v1=Math.max(v1,v)}));
+     const du=Math.max(u1-u0,1e-4),dv=Math.max(v1-v0,1e-4);if(c.ar>best){best=c.ar;asp=du/dv}
+     c.t.forEach(t=>{const i=tri.indexOf(t);t.a.forEach((p,k)=>{uv[i*6+k*2]=flip?1-(uu(p)-u0)/du:(uu(p)-u0)/du;uv[i*6+k*2+1]=(vv(p)-v0)/dv})})});
+    g0.setAttribute('uv',new T.BufferAttribute(uv,2));o.geometry=g0;
+    const B=cfg.h||40;let w,h;if(asp>=1){w=B*asp;h=B;if(w>640){h=B*640/w;w=640}}else{w=B;h=B/asp;if(h>240){w=B*240/h;h=240}}w=Math.max(8,Math.round(w));h=Math.max(8,Math.round(h)); // canvas keeps the face's proportions so lettering isn't squashed
+    const cv=document.createElement('canvas');cv.width=w;cv.height=h;cfg.draw(cv.getContext('2d'),w,h,asp);
+    const tx=new T.CanvasTexture(cv);tx.magFilter=tx.minFilter=T.NearestFilter;tx.generateMipmaps=false;
+    o.material=new T.MeshBasicMaterial({map:tx,fog:false,side:T.DoubleSide,color:new T.Color(cfg.dim||1,cfg.dim||1,cfg.dim||1)});
+    if(cfg.place)PLACES.push({n:cfg.place,b:new T.Box3().setFromObject(o).expandByScalar(5)}); // sign doubles as a HUD location label
+    return use.length+' face(s), '+w+'x'+h};
+   signMat=(o,mn)=>{const cfg=SIGNS[mn];if(!cfg)return null;try{paint(o,cfg);return o.material}catch(e){console.warn('[world] sign paint failed for',mn,e);return null}}; // also used by inRoom() for signs inside interiors (the laundromat's oval)
+   const done=[];Wd.traverse(o=>{const cfg=o.isMesh&&SIGNS[o.userData.mn];if(!cfg)return;try{done.push(o.userData.mn+': '+paint(o,cfg))}catch(e){console.warn('[world] sign paint failed for',o.userData.mn,e)}});
+   console.log('[world] signs painted:',done.join(' | ')||'none')}
+  // ===== PLACES: location names for the HUD label, one per LOC_ node. (Kept apart from `spots`, which also drives the old town-door builder.)
+  {const NAMES={LOC_Diner:"Sam's Diner",LOC_GasnGo:'Gas N Go',LOC_SudsStation:"Wash O' Rama",LOC_Newsstand:'Newsstand',LOC_StripMall:'Strip Mall',LOC_SkatePark:'Knee Deep Sk8',LOC_HLO:'HLO 90.8 FM',LOC_Bar:'The Coop',LOC_Apt:'Apartments'};
+   Wd.updateMatrixWorld(true);Wd.children.forEach(c=>{if(!/^LOC_/.test(c.name))return;const b=new T.Box3().setFromObject(c);if(!b.isEmpty())PLACES.push({n:NAMES[c.name]||c.name.slice(4).replace(/([a-z])([A-Z])/g,'$1 $2'),b})});
+   console.log('[world] places:',PLACES.map(p=>p.n).join(', '))}
+  // ===== CROSSWALKS: split the Crosswalk mesh into its UV bands (overlapping UV boxes = one band; tiny leftover slivers join the band they touch),
+  // measure each band in metres from its UV layout, and hand the shader (local position, band size) per corner. The ladder itself is drawn in the shader.
+  {const build=o=>{const g0=o.geometry,g=g0.index?g0.toNonIndexed():g0,uv=g.attributes.uv,ps=g.attributes.position;if(!uv)return 0;o.updateWorldMatrix(true,false);
+    const nT=ps.count/3|0,tb=[],P=[],A=[];
+    for(let t=0;t<nT;t++){let u0=9,u1=-9,v0=9,v1=-9;const q=[];for(let k=0;k<3;k++){const i=t*3+k,u=uv.getX(i),v=uv.getY(i);u0=Math.min(u0,u);u1=Math.max(u1,u);v0=Math.min(v0,v);v1=Math.max(v1,v);q.push(V(0,0,0).fromBufferAttribute(ps,i).applyMatrix4(o.matrixWorld))}
+     tb.push({u0,u1,v0,v1});P.push(q);A.push(q[1].clone().sub(q[0]).cross(q[2].clone().sub(q[0])).length()/2)}
+    const par=[...Array(nT).keys()],fd=i=>{while(par[i]!==i)i=par[i]=par[par[i]];return i};
+    for(let i=0;i<nT;i++)for(let j=i+1;j<nT;j++){const a=tb[i],b=tb[j];if(Math.min(a.u1,b.u1)-Math.max(a.u0,b.u0)>1e-4&&Math.min(a.v1,b.v1)-Math.max(a.v0,b.v0)>1e-4)par[fd(i)]=fd(j)}
+    const ky=i=>Math.round(uv.getX(i)*4000)+','+Math.round(uv.getY(i)*4000),ed=new Map(),ar=new Map();
+    for(let t=0;t<nT;t++){ar.set(fd(t),(ar.get(fd(t))||0)+A[t]);for(let k=0;k<3;k++){const a=ky(t*3+k),b=ky(t*3+(k+1)%3),e=a<b?a+'|'+b:b+'|'+a;(ed.get(e)||ed.set(e,[]).get(e)).push(t)}}
+    ed.forEach(ts=>{if(ts.length<2)return;const r0=fd(ts[0]),r1=fd(ts[1]);if(r0===r1)return;const a0=ar.get(r0),a1=ar.get(r1),sm=a0<a1?r0:r1,bg=sm===r0?r1:r0;if(ar.get(sm)<6){par[sm]=bg;ar.set(bg,ar.get(bg)+ar.get(sm))}}); // slivers (< 6 m2) join the band they share an edge with
+    const bands=new Map();for(let t=0;t<nT;t++){const r=fd(t),b=bands.get(r)||[];b.push(t);bands.set(r,b)}
+    const arr=new Float32Array(nT*12);let nb=0;const info=[];
+    for(const ts of bands.values()){let u0=9,u1=-9,v0=9,v1=-9,su=0,sv=0,n=0;
+     for(const t of ts)for(let k=0;k<3;k++){const i=t*3+k,u=uv.getX(i),v=uv.getY(i);u0=Math.min(u0,u);u1=Math.max(u1,u);v0=Math.min(v0,v);v1=Math.max(v1,v);su+=u;sv+=v;n++}
+     su/=n;sv/=n;let a=0,b=0,c=0,dx=[0,0],dz=[0,0];
+     for(const t of ts)for(let k=0;k<3;k++){const i=t*3+k,du=uv.getX(i)-su,dv=uv.getY(i)-sv,p=P[t][k];a+=du*du;b+=du*dv;c+=dv*dv;dx[0]+=du*p.x;dx[1]+=dv*p.x;dz[0]+=du*p.z;dz[1]+=dv*p.z}
+     const det=a*c-b*b||1e-12,sol=r=>[(r[0]*c-r[1]*b)/det,(a*r[1]-b*r[0])/det],gx=sol(dx),gz=sol(dz), // least-squares: how far (x,z) moves per unit of u and of v
+      mU=Math.hypot(gx[0],gz[0]),mV=Math.hypot(gx[1],gz[1]),Lu=(u1-u0)*mU,Lv=(v1-v0)*mV;
+     for(const t of ts)for(let k=0;k<3;k++){const i=t*3+k,o4=i*4;arr[o4]=(uv.getX(i)-u0)*mU;arr[o4+1]=(uv.getY(i)-v0)*mV;arr[o4+2]=Lu;arr[o4+3]=Lv}
+     nb++;info.push(Math.max(Lu,Lv).toFixed(1)+'x'+Math.min(Lu,Lv).toFixed(1))}
+    g.setAttribute('aCw',new T.BufferAttribute(arr,4));o.geometry=g;o.material.uniforms.uCw.value=1;return info};
+   const done=[];Wd.traverse(o=>{if(o.isMesh&&o.userData.mn==='crosswalk'&&o.material.uniforms){try{const r=build(o);if(r)done.push(r.length+' bands ('+r.join(', ')+')')}catch(e){console.warn('[world] crosswalk build failed',e)}}});
+   console.log('[world] crosswalks:',done.join(' | ')||'none')}
+  // ===== SPEED BUMPS: measure each bump along its own long axis (principal axis of its footprint) and hand the shader (along, across, length, width) per vertex; the bars are drawn in the shader
+  {const bump=o=>{const g=o.geometry,ps=g.attributes.position,n=ps.count,Wp=[];o.updateWorldMatrix(true,false);let mx=0,mz=0;
+    for(let i=0;i<n;i++){const p=V(0,0,0).fromBufferAttribute(ps,i).applyMatrix4(o.matrixWorld);Wp.push(p);mx+=p.x;mz+=p.z}mx/=n;mz/=n;
+    let a=0,b=0,c=0;for(const p of Wp){const x=p.x-mx,z=p.z-mz;a+=x*x;b+=x*z;c+=z*z}
+    const th=.5*Math.atan2(2*b,a-c),dx=Math.cos(th),dz=Math.sin(th);let s0=1e9,s1=-1e9,t0=1e9,t1=-1e9;
+    const S=p=>(p.x-mx)*dx+(p.z-mz)*dz,Tt=p=>-(p.x-mx)*dz+(p.z-mz)*dx;
+    for(const p of Wp){s0=Math.min(s0,S(p));s1=Math.max(s1,S(p));t0=Math.min(t0,Tt(p));t1=Math.max(t1,Tt(p))}
+    const L=s1-s0,Wd=t1-t0,arr=new Float32Array(n*4);Wp.forEach((p,i)=>arr.set([S(p)-s0,Tt(p)-t0,L,Wd],i*4));
+    g.setAttribute('aCw',new T.BufferAttribute(arr,4));o.material.uniforms.uCw.value=2;return L.toFixed(1)+' x '+Wd.toFixed(1)+' ('+(Math.floor(Math.max(L,Wd)/1.9)*2+1)+' bars)'};
+   const done=[];Wd.traverse(o=>{if(o.isMesh&&o.userData.mn==='speedbump'&&o.material.uniforms){try{done.push(bump(o))}catch(e){console.warn('[world] speed bump build failed',e)}}});
+   console.log('[world] speed bumps:',done.join(' | ')||'none')}
+  // ===== POWERLINES: empties PowerlinesE1, E1_1, E1_2, E1_3 are one wire; E2.. D1.. etc likewise. Each span is a soft quadratic-bezier sag.
+  // E wires also run out past both ends (rising away from E1, falling away from _3); D wires only run out past _3 (rising). Tweak PW below.
+  {const PW={sag:.05,ext:45,up:.15,down:.15,seg:10,exSeg:28}, // sag = dip at mid-span as a fraction of span length; ext = run-out length (Blender metres); up/down = rise per metre of run-out
+   wm=new T.ShaderMaterial({uniforms:{uRes:U.uRes,uSnap:{value:1}},vertexShader:VS,fragmentShader:`varying vec3 vW;void main(){float f=smoothstep(60.,230.,length(vW-cameraPosition));gl_FragColor=vec4(mix(vec3(.17,.18,.23),vec3(.03,.04,.09),f),1.);}`}),
+   span=(a,b,n,out)=>{const L=a.distanceTo(b),c=a.clone().add(b).multiplyScalar(.5);c.y-=2*PW.sag*L; // quadratic control point = midpoint pulled down by 2x the wanted sag
+    for(let i=out.length?1:0;i<=n;i++){const t=i/n,u=1-t;out.push(new T.Vector3(u*u*a.x+2*u*t*c.x+t*t*b.x,u*u*a.y+2*u*t*c.y+t*t*b.y,u*u*a.z+2*u*t*c.z+t*t*b.z))}},
+   runOut=(from,toward,dy)=>{const d=new T.Vector3(from.x-toward.x,0,from.z-toward.z).normalize();return from.clone().addScaledVector(d,PW.ext).setY(from.y+dy*PW.ext)},
+   built=[];
+  for(const [kind,start,endDy] of [['E',true,-PW.down],['D',false,PW.up]])for(let k=1;k<=9;k++){
+   const ob=[];for(let j=0;;j++){const o=Wd.getObjectByName('Powerlines'+kind+k+(j?'_'+j:''));if(!o)break;ob.push(o)}if(ob.length<2)continue;const z=ob.length-1;
+   const P=ob.map(o=>o.position.clone()),pts=[];
+   if(start)span(runOut(P[0],P[1],PW.up),P[0],PW.exSeg,pts); // run-out before the first point (E only)
+   for(let i=0;i<z;i++)span(P[i],P[i+1],PW.seg,pts);
+   span(P[z],runOut(P[z],P[z-1],endDy),PW.exSeg,pts); // run-out past the last point
+   const ln=new T.Line(new T.BufferGeometry().setFromPoints(pts),wm);ln.name='PowerWire_'+kind+k;ln.frustumCulled=false;Wd.add(ln);built.push(ln.name)}
+  console.log('[world] powerlines:',built.length?built.join(', '):'none found (expecting empties named PowerlinesE1, PowerlinesE1_1, _2, _3 ...)')}
+  // ===== SIGNALS: stoplight cycle (red -> green -> yellow -> red), walk sign to match, and the radio tower beacon blink.
+  // The Stoplight node's RedLight/YellowLight/GreenLight/WalkSign meshes are found by material; any other RedLight mesh in the world (the tower top) is the beacon.
+  {const SG={r:[],y:[],g:[],w:[]},BE=[];
+   Wd.traverse(o=>{if(!o.isMesh||!o.userData.mn)return;const mn=o.userData.mn;if(/^stoplights?$/i.test(topW(o).name)){const k={redlight:'r',yellowlight:'y',greenlight:'g',walksign:'w'}[mn];if(k)SG[k].push(o)}else if(mn==='redlight')BE.push(o)});
+   const SGP=[];
+   { /* a walk sign whose face points the same way as the nearest stoplight heads is PARALLEL to that light: pedestrians walking along it go on GREEN, so it gets its own mesh + inverted timing */
+    const trisOf=o=>{o.updateWorldMatrix(true,false);const g=o.geometry,ps=g.attributes.position,ix=g.index,n=ix?ix.count/3|0:ps.count/3|0,out=[];for(let i=0;i<n;i++){const ids=[0,1,2].map(k=>ix?ix.getX(i*3+k):i*3+k),a=ids.map(id=>V(0,0,0).fromBufferAttribute(ps,id).applyMatrix4(o.matrixWorld)),c=a[1].clone().sub(a[0]).cross(a[2].clone().sub(a[0]));out.push({ids,a,n:c.clone().normalize(),ar:c.length()/2,c:a[0].clone().add(a[1]).add(a[2]).divideScalar(3)})}return out},
+     red=[];SG.r.forEach(o=>red.push(...trisOf(o)));let nPar=0,nPerp=0;
+    if(red.length)SG.w.slice().forEach(o=>{if(!o.material||!o.material.isMeshBasicMaterial||!o.geometry.attributes.position)return;
+     const tw=trisOf(o),par=tw.map((_,i)=>i),fd=i=>{while(par[i]!==i)i=par[i]=par[par[i]];return i},vm=new Map();
+     tw.forEach((t,i)=>t.a.forEach(p=>{const k=Math.round(p.x*500)+','+Math.round(p.y*500)+','+Math.round(p.z*500),j=vm.get(k);if(j===undefined)vm.set(k,i);else par[fd(i)]=fd(j)}));
+     const inst=new Map();tw.forEach((t,i)=>{const r=fd(i),e=inst.get(r)||{x:0,z:0,c:V(0,0,0),ar:0};if(Math.abs(t.n.y)<.5){e.x+=t.ar*Math.abs(t.n.x);e.z+=t.ar*Math.abs(t.n.z)}e.c.addScaledVector(t.c,t.ar);e.ar+=t.ar;inst.set(r,e)});
+     const isPar=new Map();inst.forEach((e,r)=>{e.c.divideScalar(e.ar||1);let rx=0,rz=0;red.forEach(t=>{if(t.c.distanceTo(e.c)<8&&Math.abs(t.n.y)<.5){rx+=t.ar*Math.abs(t.n.x);rz+=t.ar*Math.abs(t.n.z)}});
+      const p=(rx+rz>0)&&((e.x>e.z)===(rx>rz));isPar.set(r,p);p?nPar++:nPerp++});
+     const ip=[],ir=[];tw.forEach((t,i)=>(isPar.get(fd(i))?ip:ir).push(...t.ids));
+     if(ip.length){const mkG=ids=>{const g=new T.BufferGeometry();for(const k in o.geometry.attributes)g.setAttribute(k,o.geometry.attributes[k]);g.setIndex(ids);return g};
+      const op=new T.Mesh(mkG(ip),o.material.clone());op.position.copy(o.position);op.quaternion.copy(o.quaternion);op.scale.copy(o.scale);op.renderOrder=o.renderOrder;op.frustumCulled=o.frustumCulled;op.userData={...o.userData};o.parent.add(op);o.geometry=mkG(ir);SGP.push(op)}});
+    console.log('[world] walk signs: perpendicular (WALK on red) '+nPerp+', parallel (WALK on green) '+nPar)}
+   const kp=a=>a.map(o=>({o,on:o.material.color.clone()})),sR=kp(SG.r),sY=kp(SG.y),sG=kp(SG.g),sW=kp(SG.w),sWp=kp(SGP),sB=kp(BE),
+    SC={pFlash:3,red:9,green:8,yellow:3,walkEnd:6,flash:3,dim:.16,beacon:[1.4,.7]}, // seconds: red / green / yellow hold; walk sign is white for the first walkEnd s of red, then flashes red (flash = blinks per second); beacon = [period, on-time] (1.4 / 0.7 = the old blink)
+    CYC=SC.red+SC.green+SC.yellow,wRed=new T.Color(1,.15,.12),
+    lit=(a,v)=>a.forEach(({o,on})=>o.material.color.copy(on).multiplyScalar(v)),
+    walk=m=>sW.forEach(({o,on})=>{const c=o.material.color;if(m==='w')c.copy(on);else c.copy(wRed).multiplyScalar(m==='r'?1:SC.dim)}); // w = white WALK, r = solid red, d = dim red (the off half of a flash)
+   let lastS='',lastB=-1,lastP='';const walkP=m=>sWp.forEach(({o,on})=>{const c=o.material.color;if(m==='w')c.copy(on);else c.copy(wRed).multiplyScalar(m==='r'?1:SC.dim)});
+   sigTick=t=>{const c=t%CYC;let ph,w;
+    if(c<SC.red){ph='r';w=c<SC.walkEnd?'w':(Math.floor((c-SC.walkEnd)*SC.flash*2)%2?'d':'r')}else if(c<SC.red+SC.green){ph='g';w='r'}else{ph='y';w='r'}
+    if(ph+w!==lastS){if(ph!==lastS[0]){lit(sR,ph==='r'?1:SC.dim);lit(sY,ph==='y'?1:SC.dim);lit(sG,ph==='g'?1:SC.dim)}walk(w);lastS=ph+w}
+    {let wp; /* parallel signs: solid red hand on red; WALK for the first part of green, then the red hand flashes through the rest of green and the yellow */
+     if(c<SC.red)wp='r';else if(c<SC.red+SC.green){const g=c-SC.red,wk=SC.green-SC.pFlash;wp=g<wk?'w':(Math.floor((g-wk)*SC.flash*2)%2?'d':'r')}else{const y=c-SC.red-SC.green;wp=Math.floor((SC.pFlash+y)*SC.flash*2)%2?'d':'r'}
+     if(wp!==lastP){walkP(wp);lastP=wp}}
+    const b=(t%SC.beacon[0])<SC.beacon[1]?1:0;if(b!==lastB){lit(sB,b?1:SC.dim);lastB=b}};
+   console.log('[world] signals: stoplight r/y/g/walk meshes',SG.r.length,SG.y.length,SG.g.length,SG.w.length,'| tower beacon meshes',BE.length)}
+ }
+
+ const cols={library:[.36,.32,.28],streets:[.12,.12,.15],park:[.08,.2,.1],woods:[.06,.16,.09],glassworks:[.3,.2,.16],'?':[.2,.12,.26],radiotower:[.45,.15,.15],tree:[.07,.2,.1],bench:[.3,.2,.12],dumpster:[.1,.24,.15],fallenlog:[.22,.13,.07],guardrail:[.3,.32,.38]};
+ // ===== invisible-wall warnings. When Aika runs into a collider/zone with a key here she gets a one-line toast and the autopilot turns her around.
+ // Name Blender walls Barrier_<key> (e.g. Barrier_Woods2 -> 'woods'). skateOnly = only triggers while skating.
+ const WARN={woods:{say:'NOT going into the woods this late...'},private:{say:'Private property, no trespassing. Like I would go in there anyway.'},pylons:{say:'Ugh, are they redoing the road up there?'},ramp:{say:'Ollie the on ramp!',skateOnly:1},skateramp:{say:'Stall on the coping!',skateOnly:1,stay:1}};
+ BARR.forEach(o=>{const k=Object.keys(WARN).find(z=>o.userData.barKey.startsWith(z));if(k)o.userData.warn=k}); // Barrier_Woods / Barrier_Woods2 / Barrier_Woods.001 -> 'woods'; no match = plain invisible wall
+ ((window.__WORLD&&window.__WORLD.children)||[]).forEach(c=>{if(/^woods$/i.test(c.name))c.traverse(o=>{if(o.isMesh&&!o.userData.warn)o.userData.warn='woods'})});
+ console.log('[world] barriers:',BARR.length?BARR.map(o=>o.name+(o.userData.warn?' -> '+o.userData.warn:' (plain wall)')).join(', '):'none yet - model walls named Barrier_Woods / Barrier_Private / Barrier_Pylons / Barrier_Ramp in Blender');
+ const PR=['radiotower','pylons','vending','phonebank','busstop','hlo','dumpster','fallenlog','guardrail','privateproperty'];
+ const TL={library:1,apartments:0,diner:2,laundromat:2,newsstand:3,supermarket:1,gas:2,mechanic:3,bar:0,postoffice:1,bank:1,flowershop:2,hlo_radio:0,pizzaria:2,glassworks:3,'?':7,radiotower:3,overpass:1};
+ // name -> [sign text, color, adds light]
+ const SG={laundromat:["WASH O' RAMA",0x33ffe0,1],diner:["SAM'S DINER",0xff3a30,1],gas_station:['GAS',0xffd070,1],hlo_radio:['HLO 90.8 FM',0xff4050,1],newsstand:['NEWSSTAND',0x66ff66,0,.5],supermarket:['SUPERMARKET',0xff8a30,0,.4],mechanics:['AUTO',0xc0c8ff,0,.35]};
+ const MULTI=[['PIZZARIA',0xff5040,1],['SALON',0xff70d0,1],['VIDEO RENTAL',0x60a0ff,0],['DELI',0xffc040,0]];
+ const RD=[['x',30,20,120],['x',100,-120,226],['z',20,-40,110],['z',120,-40,40]];
+ const FR=new T.Raycaster();
+ function face(b){let best=null;
+  for(const[a,s]of[['x',1],['x',-1],['z',1],['z',-1]]){
+   const p=a==='x'?(s>0?b.max.x:b.min.x):(s>0?b.max.z:b.min.z),lo=a==='x'?b.min.z:b.min.x,hi=a==='x'?b.max.z:b.max.x;let d1=99,hits=0;
+   for(let k=0;k<7;k++){const al=lo+(hi-lo)*(k+.5)/7;for(let d=1.5;d<=14;d+=1.5){const x=a==='x'?p+s*d:al,z=a==='x'?al:p+s*d;
+    FR.set(V(x,60,z),V(0,-1,0));FR.far=140;const h=FR.intersectObject(streets)[0];if(h&&h.point.y<GY+3){hits++;d1=Math.min(d1,d);break}}}
+   if(hits&&(!best||d1<best.d-.01||(Math.abs(d1-best.d)<=.01&&hits>best.h)))best={a,s,p,d:d1,h:hits}}
+  return best}
+ function sign(txt,hx,b,f,t,L,pulse,dm=1){
+  const fw=f.a==='x'?b.max.z-b.min.z:b.max.x-b.min.x,w=Math.min(14,fw*(t===.5?.8:.2)),h=w/4,cv=document.createElement('canvas');cv.width=256;cv.height=64;
+  const x=cv.getContext('2d'),css='#'+hx.toString(16).padStart(6,'0');x.fillStyle='#0c0c12';x.fillRect(0,0,256,64);x.strokeStyle=css;x.lineWidth=4;x.strokeRect(3,3,250,58);
+  x.fillStyle=css;x.shadowColor=css;x.shadowBlur=8;x.textAlign='center';x.textBaseline='middle';let fs=40;do{x.font='bold '+fs+'px "Courier New",monospace';fs-=2}while(x.measureText(txt).width>230&&fs>10);x.fillText(txt,128,34);
+  const tx=new T.CanvasTexture(cv);tx.magFilter=tx.minFilter=T.NearestFilter;
+  const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:tx,color:new T.Color(dm,dm,dm),fog:false,side:T.DoubleSide})),al=f.a==='x'?b.min.z+(b.max.z-b.min.z)*t:b.min.x+(b.max.x-b.min.x)*t,y=Math.min(b.max.y-1.5,-2.8);
+  f.a==='x'?m.position.set(f.p+f.s*.6,y,al):m.position.set(al,y,f.p+f.s*.6);
+  m.rotation.y=f.a==='x'?f.s*Math.PI/2:(f.s>0?0:Math.PI);sc.add(m);
+  if(L){const lp=m.position.clone();lp[f.a]+=f.s*3;lp.y=-5;lights.push({p:lp,c:new T.Color(hx),i:pulse?1:1.3,pulse})}}
+
+ const PARK={hole:null};
+ const topOf=o=>{while(o.parent&&o.parent!==root)o=o.parent;return o},todo=[],UN=h=>new T.MeshBasicMaterial({color:h,side:T.DoubleSide});
+ const MC={bar:[.3,.16,.14],bardoor:[.4,.25,.15],wheel:[.2,.2,.22],pizzaawning:[.75,.15,.12],pizzaria:[.5,.2,.14],salon:[.5,.24,.4],deli:[.5,.4,.2],fence:[.17,.18,.22],skateparksign:[.3,.5,.45],building:[.3,.25,.25]};
+ root.traverse(o=>{if(!o.isMesh)return;const n=topOf(o).name.toLowerCase(),mn=((o.material&&o.material.name)||'').toLowerCase();
+  if(mn==='ocean'){o.material=mat([.03,.06,.13],0,0,0,0,0,7);return}
+  if(n.startsWith('cityinthedistance')){o.material=mat([.09,.1,.15],++ni,0,0,0,1,3);coll.push(o);return}
+  if(n.startsWith('bridgeandoverpass')){o.material=mat([.26,.26,.3],0,0,0,0,0,1);return}
+  if(/^(lampposts|streetlights)/.test(n)){o.material=mn==='light'?UN(0xffd890):mat([.15,.15,.19],0,0,0,0,1,0);return}
+  if(n.startsWith('woods')){o.material=mat([.06,.16,.09],0,0,0,0,1,6);return}
+  if(n.startsWith('barrier')){o.visible=false;coll.push(o);{const k=n.replace(/^barrier[\W_]*/,'').replace(/[^a-z]/g,'');if(WARN[k])o.userData.warn=k}return}
+  if(mn==='barsign'){o.material=UN(0xff3a50);return}
+  if(mn==='videorental'){o.material=mat([.2,.3,.62],0,0,0,.1,1,2);coll.push(o);return}
+  const gr=n==='streets'||mn==='sidewalk'||mn==='parkinglot';
+  let c=[.3,.25,.25];
+  if(mn==='sidewalk')c=n==='skatepark'?[.34,.34,.38]:[.3,.3,.33];else if(mn==='parkinglot')c=[.14,.14,.17];
+  else if(MC[mn])c=MC[mn];else{const k=Object.keys(cols).find(k=>n.includes(k));if(k)c=cols[k]}
+  const prop=gr||PR.some(k=>n.includes(k))||/^(tree|bench|deaddend|radiotowerfence)/.test(n)||!!MC[mn],tk=Object.keys(TL).find(k=>n.includes(k)),tl=tk?TL[tk]:6;
+  o.material=mat(c,prop||tl===2?0:++ni,n.includes('?')?1:0,gr?(n==='streets'?1:2):0,0,gr?0:1,tl);
+  if(n==='streets')streets=o;
+  if(n==='skatepark'){o.userData.bowl=1;parkFix(o,mn)}(gr?ground:coll).push(o);
+  if(gr||/^(bench|tree|dumpster|deaddend|guardrail|privateproperty|sidewalkandfences|skatepark)/.test(n))return;
+  const tp_=topOf(o);if(tp_.userData.sp)return;tp_.userData.sp=1;
+  todo.push(()=>{const b=new T.Box3().setFromObject(tp_),f=face(b);spots.push({n:tp_.name.replace(/_/g,' ').replace(/([a-z])([A-Z])/g,'$1 $2'),b});if(!f)return;
+   const g=SG[n];if(g)sign(g[0],g[1],b,f,.5,g[2],0,g[3]);else if(n.includes('?'))sign('????',0xd01030,b,f,.5,1,1)})});
+ todo.forEach(f=>f());
+ const pi=lights.findIndex(l=>l.pulse);
+ lights.slice(0,12).forEach((l,i)=>{U.uL.value[i].set(l.p.x,l.p.y,l.p.z,l.i);U.uC.value[i].set(l.c.r,l.c.g,l.c.b)});
+
+
+ // skate park: (1) drop the 'Building' slab (both its up- and down-facing layers) at the fence-top height (the lid), (2) flip the bowl's inside-out faces so they face up,
+ // (3) remember the bowl's rim so the ground plane can have a matching hole. Safe to leave in once the model is fixed at the source.
+ function parkFix(o,mn){if(mn!=='building'&&mn!=='sidewalk')return;
+  o.updateWorldMatrix(true,false);const M=o.matrixWorld;let g=o.geometry;if(!g.attributes.position)return;if(g.index)g=g.toNonIndexed();
+  const ps=g.attributes.position,nT=ps.count/3,A=[new T.Vector3(),new T.Vector3(),new T.Vector3()],e1=new T.Vector3(),e2=new T.Vector3(),nn=new T.Vector3(),info=[];
+  for(let i=0;i<nT;i++){for(let k=0;k<3;k++)A[k].fromBufferAttribute(ps,i*3+k).applyMatrix4(M);e1.subVectors(A[1],A[0]);e2.subVectors(A[2],A[0]);nn.crossVectors(e1,e2).normalize();
+   info.push({ny:nn.y,cy:(A[0].y+A[1].y+A[2].y)/3,mn:Math.min(A[0].y,A[1].y,A[2].y),mx:Math.max(A[0].y,A[1].y,A[2].y),cx:(A[0].x+A[1].x+A[2].x)/3,cz:(A[0].z+A[1].z+A[2].z)/3,v:A.map(a=>a.clone())})}
+  let drop=info.map(()=>0),flip=info.map(()=>0),n0=0,n1=0,cx=0,cz=0,r=0;
+  if(mn==='building')info.forEach((f,i)=>{if(Math.abs(f.ny)>.85&&f.cy>-6.5&&f.cy<-4.5){drop[i]=1;n0++}});
+  else{const B=info.filter(f=>f.ny<-.5&&f.mn<-10.5);if(B.length){let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;B.forEach(f=>f.v.forEach(a=>{x0=Math.min(x0,a.x);x1=Math.max(x1,a.x);z0=Math.min(z0,a.z);z1=Math.max(z1,a.z)}));cx=(x0+x1)/2;cz=(z0+z1)/2;r=Math.max(x1-x0,z1-z0)/2+.4;
+    info.forEach((f,i)=>{if(f.ny<-.5&&(f.mn<-10.5||(f.mx<-9.7&&Math.hypot(f.cx-cx,f.cz-cz)<r))){flip[i]=1;n1++}});
+    const rim=new Map();info.forEach((f,i)=>{if(flip[i])f.v.forEach(a=>{if(a.y>-10.1)rim.set(a.x.toFixed(1)+','+a.z.toFixed(1),[a.x,a.z])})});
+    PARK.hole=[...rim.values()].sort((a,b)=>Math.atan2(a[1]-cz,a[0]-cx)-Math.atan2(b[1]-cz,b[0]-cx))}}
+  if(!n0&&!n1)return;
+  const out={};for(const k in g.attributes)out[k]={at:g.attributes[k],arr:[]};
+  for(let i=0;i<nT;i++){if(drop[i])continue;const ord=flip[i]?[0,2,1]:[0,1,2];for(const j of ord)for(const k in out){const at=out[k].at;for(let q=0;q<at.itemSize;q++){let v=at.array[(i*3+j)*at.itemSize+q];if(flip[i]&&k==='normal')v=-v;out[k].arr.push(v)}}}
+  const ng=new T.BufferGeometry();for(const k in out){const at=out[k].at;ng.setAttribute(k,new T.BufferAttribute(new at.array.constructor(out[k].arr),at.itemSize,at.normalized))}
+  o.geometry.dispose();o.geometry=ng;console.log('[parkFix]',mn,'dropped',n0,'flipped',n1)}
+ // ground (was floating at roof height before)
+ // world-map version of the bowl hole: footprint (convex hull) of every bowl triangle that dips below this ground plane
+ {const yP=GY-.3-.05,pts=[],a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
+  parkBowl.forEach(o=>{o.updateWorldMatrix(true,false);const ps=o.geometry.attributes.position,ix=o.geometry.index,N=ix?ix.count:ps.count;
+   for(let i=0;i<N;i+=3){const g=k=>ix?ix.getX(i+k):i+k;a.fromBufferAttribute(ps,g(0)).applyMatrix4(o.matrixWorld);b.fromBufferAttribute(ps,g(1)).applyMatrix4(o.matrixWorld);c.fromBufferAttribute(ps,g(2)).applyMatrix4(o.matrixWorld);
+    if(Math.min(a.y,b.y,c.y)<yP)pts.push([a.x,a.z],[b.x,b.z],[c.x,c.z])}});
+  pts.sort((p,q)=>p[0]-q[0]||p[1]-q[1]);const cr=(o,p,q)=>(p[0]-o[0])*(q[1]-o[1])-(p[1]-o[1])*(q[0]-o[0]),H=[];
+  if(pts.length>2){const lo=[],up=[];for(const p of pts){while(lo.length>1&&cr(lo[lo.length-2],lo[lo.length-1],p)<=0)lo.pop();lo.push(p)}
+   for(const p of pts.slice().reverse()){while(up.length>1&&cr(up[up.length-2],up[up.length-1],p)<=0)up.pop();up.push(p)}
+   lo.pop();up.pop();H.push(...lo,...up)}
+  if(H.length>2)PARK.hole=H;console.log('[park] ground-plane hole points:',H.length)}
+ const gpS=new T.Shape([new T.Vector2(-450,-450),new T.Vector2(450,-450),new T.Vector2(450,450),new T.Vector2(-450,450)]);if(PARK.hole&&PARK.hole.length>2){const hp=new T.Path(PARK.hole.map(([x,z])=>new T.Vector2(x-60,100-z)));gpS.holes.push(hp)}
+ const gp=new T.Mesh(new T.ShapeGeometry(gpS),mat([.08,.09,.11],0,0,2,0,0));Object.assign(gp.material,{polygonOffset:true,polygonOffsetFactor:2,polygonOffsetUnits:4});gp.rotation.x=-Math.PI/2;gp.position.set(60,GY-.3,100);gp.updateMatrixWorld();sc.add(gp);
+
+ // tree colliders: one invisible box per tree in the Woods meshes (trees are the boundary; the woods meshes themselves stay collision-free)
+ {const WB=[],bx=new T.MeshBasicMaterial();WB.forEach(([x,z,w,d,y0,y1],i)=>{const m=new T.Mesh(new T.BoxGeometry(Math.max(w,2),y1-y0,Math.max(d,2)),bx);m.position.set(x,(y0+y1)/2,z);m.visible=false;m.userData.warn=i===3?'private':'woods';m.updateMatrixWorld();sc.add(m);coll.push(m)})}
+ // blocked road: invisible wall at the Pylons (model extra walls as meshes named Barrier* in Blender)
+ 
+ // sodium streetlights: a faint light cone + ground pool under every StreetLights lamp head (positions read from the GLB at load)
+ {const LH=(()=>{ // one point per StreetLights lamp head, read from the world GLB so it follows the model
+const W0=window.__WORLD,CLs=[],wv=V(0,0,0);W0.updateMatrixWorld(true);
+W0.traverse(o=>{if(!o.isMesh||o.userData.mn!=='light')return;let t=o;while(t.parent&&t.parent!==W0)t=t.parent;if(!/^(streetlights|stoplights?)$/i.test(t.name))return; // the Stoplight's top lamp is a street lamp too
+ const ps=o.geometry.attributes.position;for(let i=0;i<ps.count;i++){wv.fromBufferAttribute(ps,i).applyMatrix4(o.matrixWorld);
+  const c=CLs.find(q=>Math.hypot(q.x-wv.x,q.z-wv.z)<2.5&&Math.abs(q.y-wv.y)<2.5);
+  if(c){c.n++;c.x+=(wv.x-c.x)/c.n;c.y+=(wv.y-c.y)/c.n;c.z+=(wv.z-c.z)/c.n}else CLs.push({x:wv.x,y:wv.y,z:wv.z,n:1})}});
+return CLs.map(c=>[c.x,c.y,c.z]);
+})(),dd=V(0,-1,0),mk=(w,h,f)=>{const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'));const x=new T.CanvasTexture(c);x.magFilter=x.minFilter=T.NearestFilter;return x},
+  ad={transparent:true,blending:T.AdditiveBlending,depthWrite:false,fog:false},
+  ct=mk(1,16,x=>{for(let i=0;i<16;i++){x.fillStyle='rgba(255,185,70,'+(.3*Math.pow(1-i/16,1.5)+.02).toFixed(3)+')';x.fillRect(0,i,1,1)}}),
+  pt=mk(32,32,x=>{const g=x.createRadialGradient(16,16,0,16,16,16);g.addColorStop(0,'rgba(255,185,70,.5)');g.addColorStop(1,'rgba(255,185,70,0)');x.fillStyle=g;x.fillRect(0,0,32,32)}),
+  cn=new T.InstancedMesh(new T.ConeGeometry(1,1,12,1,true),new T.MeshBasicMaterial({map:ct,side:T.DoubleSide,...ad}),LH.length),
+  pp=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:pt,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4,...ad}),LH.length),D=new T.Object3D(),gd=new T.Raycaster();
+  LH.forEach(([x,y,z],i)=>{gd.set(V(x,y,z),dd);gd.far=60;const h=gd.intersectObjects(ground)[0],gy=h?h.point.y:y-9,H=Math.max(2,y-gy);
+   D.rotation.set(0,0,0);D.position.set(x,gy+H/2,z);D.scale.set(H*.55,H,H*.55);D.updateMatrix();cn.setMatrixAt(i,D.matrix);
+   D.rotation.x=-Math.PI/2;D.position.set(x,gy+.3,z);D.scale.set(26,26,1);D.updateMatrix();pp.setMatrixAt(i,D.matrix)});
+  cn.frustumCulled=pp.frustumCulled=false;sc.add(cn,pp)}
+
+ const sb=new T.Box3().setFromObject(streets),mid=sb.getCenter(V(0,0,0)).setX(1.2).setZ(156.1),rc=new T.Raycaster(),dn=V(0,-1,0),P=V(mid.x,GY,mid.z);
+ for(let r=0,f=0;r<90&&!f;r+=6)for(let a=0;a<12&&!f;a++){const x=mid.x+Math.cos(a/12*6.283)*r,z=mid.z+Math.sin(a/12*6.283)*r;
+  rc.set(V(x,sb.max.y+30,z),dn);rc.far=100;const h=rc.intersectObject(streets)[0];if(h){P.copy(h.point);f=1}}
+ {const so=root.getObjectByName('Spawn');if(so){const w=so.getWorldPosition(V(0,0,0));rc.set(V(w.x,200,w.z),dn);rc.far=400;const h=rc.intersectObjects(ground)[0];if(h)P.set(w.x,h.point.y,w.z)}}
+  const spawn=P.clone(),okAt=(x,z)=>{rc.set(V(x,P.y+3,z),dn);rc.far=20;const h=rc.intersectObjects(ground)[0];if(!h)return false;const y=h.point.y;return y>P.y-8&&y>(h.object.userData.bowl?GY-10:GY-2)&&!(h.object===streets&&y>GY+3)};
+
+ // Aika
+ const pl=new T.Group(),fix=new T.Group(),SK=['Wheels','Board','Axles'];let FS_=0,sk0=null;fix.rotation.y=Math.PI;fix.add(AK);pl.add(fix);sc.add(pl);
+ AK.traverse(o=>{if(o.isMesh){const c=(o.material.color||new T.Color(.7,.6,.8)).clone().convertLinearToSRGB();o.material=new T.MeshPhongMaterial({color:c,flatShading:true,shininess:0,side:T.DoubleSide})}});
+ // ---- rig: put each body part on a pivot so it can be posed and animated
+ const FSH=3.1/21.6;fix.scale.setScalar(FSH);sc.add(new T.HemisphereLight(0xc8d0ff,0x6a5a80,1.0));{const dl=new T.DirectionalLight(0xffffff,.5);dl.position.set(30,60,40);sc.add(dl)}
+ const nd=n=>{let r;AK.traverse(o=>{if(o.name===n)r=o});return r},pv=(x,y,z,p)=>{const g=new T.Group();g.position.set(x,y,z);p.add(g);return g};
+ const CH=pv(.1,0,.2,AK),BD=pv(-4.25,-12.6,.45,AK),HD=pv(0,3.3,.1,CH),AR=pv(1.9,3.3,.4,CH),AL=pv(-1.9,3.3,.4,CH),BR=pv(1.05,-5.2,.2,CH),BL=pv(-.95,-5.2,.2,CH),TL_=pv(0,-.4,1,CH),LG=pv(-0.0470,-2.2809,0.0742,CH),ER=pv(-0.1345,-2.8631,-0.2233,AR),EL=pv(0.0416,-2.8631,-0.2233,AL); /* LG = hips (the legs can swing forward), ER/EL = elbows (the forearms can bend) */
+ pl.updateMatrixWorld(true);
+ [['Torso',CH],['Shirt',CH],['Legs',LG],['Head',HD],['SleeveRight',AR],['BicepRight',AR],['ArmRight',ER],['SleeveLeft',AL],['BicepLeft',AL],['ArmLeft',EL],['BootRight',BR],['BootLeft',BL],['Tail',TL_],['Board',BD],['Axles',BD],['Wheels',BD]].forEach(([n,p])=>p.attach(nd(n)));
+ const PV={CH,HD,AR,AL,BR,BL,TL_,LG,ER,EL},PIVS=Object.values(PV),AKx0=AK.position.x,AKz0=AK.position.z;PIVS.forEach(o=>o.userData.p0=o.position.clone());
+ {const W0=nd('Wheels'),A0=nd('Axles');[[-1,1],[1,-1],[-1,-1]].forEach(([a,b])=>{const w=W0.clone();w.position.set(W0.position.x*a,W0.position.y,W0.position.z*b);BD.add(w)});const a2=A0.clone();a2.position.z=-A0.position.z;BD.add(a2)}
+ let ph=0,pk=0;
+ /* POSES: AIKAPOSE.name = 'sit' | 'mirror', AIKAPOSE.tgt = 1 (blend in) / 0 (blend out). Each pose: rotations [x,y,z] for BR/BL (boots), AR/AL (arms), CH (body), HD (head); dy = body height shift. Tune live: POSES.sit.dy=-2 */
+ const PS=window.AIKAPOSE={name:null,k:0,tgt:0,set(n){this.name=n;this.tgt=1},clear(){this.tgt=0},dbg:()=>[HD.rotation.z,CH.rotation.x].map(v=>+v.toFixed(3))},POSES=window.POSES={listen:{HD:[0,0,.16]},sit:{dy:-3.428,dz:0,CH:[0.2204,0,0.0095],LG:[1.2124,0.0276,0.0398],ER:[1.2993,0.011,0.5023],EL:[-0.3869,-0.9893,-1.3712],BR:[-0.2204,0.001,-0.0093],BL:[0.0117,0.197,-0.3024],TL_:[-0.2204,0.001,-0.0093],off:{LG:[0.1169,0.8853,-2.7523],ER:[0.1037,-0.4123,1.7839],EL:[0.2522,-0.1649,0.4977],BR:[0.2343,2.4845,-5.5156],BL:[0.4599,2.3607,-4.8268],TL_:[0.0486,0.6461,-1.1456]}} /* measured from AikaSit.glb: lean + hips + elbows + boots + tail. dy/dz/dx shift the whole body (model units) */,mirror:{AR:[-2.6,0,.35],AL:[0,0,-.1],HD:[0,0,.16]}};
+ function applyPose(){const q=POSES[PS.name];if(!q)return;const k=PS.k,ap=(o,a)=>{if(!a)return;o.rotation.x+=(a[0]-o.rotation.x)*k;o.rotation.y+=(a[1]-o.rotation.y)*k;o.rotation.z+=(a[2]-o.rotation.z)*k};for(const n in PV)if(q[n])ap(PV[n],q[n]);if(q.off)for(const n in q.off){const o=PV[n],a=q.off[n],b=o.userData.p0;o.position.set(b.x+a[0]*k,b.y+a[1]*k,b.z+a[2]*k)}if(q.dy)AK.position.y+=q.dy*k;if(q.dz)AK.position.z+=q.dz*k;if(q.dx)AK.position.x+=q.dx*k}
+ function pose(dt,v,s){PS.k+=(PS.tgt-PS.k)*Math.min(1,dt*6);HD.rotation.x=HD.rotation.z=CH.rotation.x=CH.rotation.z=0;LG.rotation.set(0,0,0);ER.rotation.set(0,0,0);EL.rotation.set(0,0,0);TL_.rotation.x=TL_.rotation.y=0;AK.position.x=AKx0;AK.position.z=AKz0;for(const o of PIVS)o.position.copy(o.userData.p0);AR.rotation.y=AL.rotation.y=BR.rotation.y=BR.rotation.z=BL.rotation.y=BL.rotation.z=0; /* base pose starts clean every frame, so a pose can never leave a tilt behind */
+  pk+=((skate?1:0)-pk)*Math.min(1,dt*10);ph+=dt*(4+Math.abs(v)*.6);
+  const w=Math.min(1,Math.abs(v)/4)*(1-pk),sw=Math.sin(ph)*w,sg=pk*Math.min(1,Math.abs(v)/6);
+  BR.rotation.x=sw*.6;BL.rotation.x=-sw*.6;AR.rotation.x=-sw*.55;AL.rotation.x=sw*.55;
+  AR.rotation.z=pk*.9+Math.sin(ph*.5)*.12*pk;AL.rotation.z=-pk*.9-Math.sin(ph*.5)*.12*pk;
+  CH.rotation.y=pk*Math.PI/2;HD.rotation.y=-pk*Math.PI/2*.9;
+  CH.rotation.z=-pk*.16-sg*.08*Math.sin(ph*.5)+sw*.04;
+  CH.position.y=Math.abs(Math.cos(ph))*.45*w;TL_.rotation.z=Math.sin(ph*.7)*.25*(w+pk*.5);
+  BD.visible=pk>.5;BD.position.set(.1,-13.4,.2);AK.position.y=12.4+2.65*pk;if(PS.k>.002)applyPose()}
+
+ const rn=new Float32Array(1500),ro=new Float32Array(1500);
+ for(let i=0;i<500;i++){ro[i*3]=Math.random()*70-35;ro[i*3+1]=Math.random()*28;ro[i*3+2]=Math.random()*70-35}
+ const rg=new T.BufferGeometry();rg.setAttribute('position',new T.BufferAttribute(rn,3));
+ const rp=new T.Points(rg,new T.PointsMaterial({color:0x8aa0c8,size:2,sizeAttenuation:false,fog:false,transparent:true,opacity:.6}));rp.frustumCulled=false;sc.add(rp);
+
+ // ===== Framework: doors -> maps, with Dlg prompts. Exposed as window.AIKA for tinkering =====
+ const DOORS={
+  diner:{map:'diner',color:0xff3a30,group:'social',q:`Do I want food...? If I eat here, I won't have time for the bar tonight.`,after:`I didn't need a drink tonight anyway.`,blocked:`I already ate. The bar can wait.`},
+  bar:{map:'bar',color:0xff3a50,group:'social',q:`Do I want a drink? If I stay here, the diner will close before I'm done.`,after:`I've got leftovers in the fridge.`,blocked:`I'm settled for the night. No bar for me.`},
+  laundromat:{map:'laundromat',color:0x33ffe0,q:`Wash O' Rama. Wanna go in?`},
+  radiostation:{map:'station',color:0xff4050,q:`Head up to the station?`},
+  videorental:{map:'video',color:0x60a0ff,q:`Video Rental's still open. Browse for a while?`},
+  apartments1:{map:'aptlobby',arrive:'street',color:0xffb060,q:`Head up to my apartment?`},
+  gasstation:{map:'convenience',color:0xffd070,q:`The gas station's still open. Grab a snack?`},
+  // closed at night (a string, or an array of lines): edit the copy freely
+  
+  library:{closed:`The library's closed. Of course it is.`},supermarket:{closed:`Closed. The vending machines will have to do.`},bank:{closed:`The bank is closed.`},postoffice:{closed:`The post office is closed.`},
+  mechanics:{closed:`The garage is shut for the night.`},flowershop:{closed:`The flower shop's closed. Maybe in the morning.`},abandonedglassworks:{closed:`Boarded up for years. Not going in there.`},
+  radiotowerfence:{closed:[`DANGER. KEEP OUT. The fence sign says it all.`,`Rusted ladders, live wires and a very long way down. Hard pass.`]},
+  // one mesh, four shops: t = position along the street face (matches the signs)
+  pizzariasalonvideorentaldeli:{multi:[{t:.125,closed:`The pizzeria's closed.`},{t:.375,closed:`The salon's closed.`},{t:.625,map:'video',color:0x60a0ff,q:`Video Rental's still open. Browse for a while?`},{t:.875,closed:`The deli's closed.`}]}};
+ // light = index into the LIGHT levels (1 night, 2.2 dusk, 4 bright, 8 preview). Swap placeholder rooms for GLBs later.
+ const MAPS={
+  diner:{aika:1,inworld:'INT_Diner',doorMk:'DOOR_Diner_dbl_G',camPre:'CAM_Diner',autoFloor:1,name:"SAM'S DINER",neon:0xff3a30,scale:.52,floorY:-1,light:4,cd:7,exp:0.17,floor:[.85,.82,.72],fm:4,
+   exits:[{id:'door',at:[-12.8,19.2],in:[1,0],to:'town',ask:'Head back out?',useSpawn:1}],
+   lights:[[0,7,-18,0xffc070,1.4],[0,7,-8,0xffc070,1.4],[0,7,2,0xffc070,1.4],[-10,7,-8,0xffe0b0,1.2],[-10,7,4,0xffe0b0,1.2],[3,6,17,0xffd9a0,1.1],[9,6,15,0xcfe8ff,1],[-7,3,-22,0xff5ad0,1.3],[-14,5,19,0xff3a30,1],[-4,3,26,0xffa060,.8]],
+   // colours are looked up by MATERIAL name first, then mesh name: [r,g,b,textureTile]
+   cols:{barstoolseat:[.8,.15,.15,6],barstool:[.7,.7,.75,3],seats:[.8,.15,.15,6],ketchuplabel:[.9,.9,.85,6],ketcbup:[.85,.1,.1,6],ketchup:[.85,.1,.1,6],candy1:[.9,.3,.5,6],candy2:[.3,.7,.9,6],candy3:[.9,.8,.2,6],candy4:[.4,.9,.4,6],
+    dessertsdisplay:[.85,.8,.7,6],hostessstand:[.4,.28,.2,0],mensroomdoor:[.45,.3,.2,0],ladiesroomdoor:[.45,.3,.2,0],dinerdoors:[.4,.3,.25,0],dinerwalls:[.55,.6,.5,6],ceiling:[.6,.58,.5,6],
+    backcounter:[.5,.5,.52,3],counter:[.8,.8,.82,6],sodafountain:[.7,.72,.75,3],shinymetal:[.75,.78,.8,3],napkindispenser:[.7,.7,.7,3],sugars:[.9,.85,.8,6],salt:[.9,.9,.9,6],pepper:[.9,.9,.9,6],
+    table:[.75,.75,.7,6],chain:[.5,.5,.5,3],lampshade:[.9,.7,.3,6],register:[.3,.3,.3,6],checks:[.9,.9,.8,6],menus:[.8,.2,.2,6],pitcher:[.8,.85,.9,6],plates:[.95,.95,.92,6],cups:[.9,.9,.9,6],
+    glasscarafe:[.8,.9,.9,6],divider:[.45,.3,.2,0],jukebox:[.7,.2,.5,6],planterpot:[.6,.35,.25,6],bark:[.35,.25,.15,6],leaves:[.15,.5,.2,6],crate:[.5,.4,.3,0],foldingchair:[.3,.3,.35,3],cardboard:[.6,.45,.3,6],black:[.12,.12,.14,6],coffeepotglass:[.8,.9,.9,6],mattemetal:[.5,.52,.56,3],metal:[.75,.78,.8,3],metalcounter:[.7,.72,.75,6],sugarpackets:[.9,.85,.8,6],whitepaint:[.8,.82,.85,6]},defCol:[.6,.6,.6,6]},
+  bar:{inworld:'INT_Bar',doorMk:'DOOR_Bar',camPre:'CAM_Bar',autoFloor:1,sealed:1,aika:1,exp:0.18,cd:7,exits:[{id:'door',at:'S',to:'town',ask:'Head back out?'}],name:'THE COOP',neon:0xff3a50,size:[24,16],wall:[.3,.22,.3],floor:[.32,.22,.2],prop:[.4,.25,.15],light:2.2,tile:0,
+   lights:[[0,7,0,0xffa060,1.2],[0,7,0,0xff7a60,1.1],[0,7,0,0xffb070,1.1],[0,7,0,0xb08cff,.9]], // only colour+strength are used (they sit at the room's corners)
+   cols:{barlampshades:[.9,.6,.3,6],barrels:[.45,.3,.18,0],beer:[.85,.6,.15,6],beerlabel:[.9,.85,.7,6],bin:[.3,.3,.32,3],black:[.12,.12,.14,6],cartwheel:[.45,.3,.18,0],chain:[.5,.5,.5,3],checks:[.85,.2,.2,6],cups:[.9,.9,.9,6],drinkspecials:[.16,.22,.18,6],menuframe:[.4,.28,.2,0],menus:[.8,.2,.2,6],metalcounter:[.7,.72,.75,6],plates:[.95,.95,.92,6],register:[.3,.3,.3,6],rope:[.7,.6,.4,6],seats:[.6,.15,.2,6],shinymetal:[.75,.78,.8,3],tvscreen:[.3,.6,.9,6],table:[.5,.35,.22,0],television:[.15,.15,.18,6],wood:[.45,.3,.18,0]},defCol:[.6,.6,.6,6]},
+  laundromat:{aika:1,inworld:'INT_Laundromat',doorMk:'DOOR_Laund_G',camPre:'CAM_Laund',name:"WASH O' RAMA",neon:0x33ffe0,scale:1,floorY:-1,light:4,exp:0.18,floor:[.28,.3,.32],exits:[{id:'door',at:[5.3,-19.6],in:[0,1],to:'town',ask:'Head back out?',useSpawn:1}],
+   lights:[[-8,7,-8,0xcfe8ff,1.3],[2,7,-8,0xcfe8ff,1.3],[2,7,1,0xcfe8ff,1.3],[-8,7,1,0xcfe8ff,1.2],[-12.6,4,-17,0x7fb0ff,1.2],[9,3,4,0xffd9a0,.8]],
+   cols:{door:[.45,.3,.2,0],room:[.25,.4,.42,1],washers:[.8,.82,.85,6],dryers:[.8,.82,.85,6],counter:[.5,.32,.2,0],television:[.15,.15,.18,6],cart:[.6,.62,.66,3],bag:[.8,.5,.6,6],armchair:[.8,.4,.2,6],lawnchair:[.3,.6,.4,3],gumball:[.9,.2,.2,6],clock:[.9,.9,.85,6],coin:[.5,.55,.7,6],table:[.55,.4,.3,0],chair:[.5,.3,.25,6],hanger:[.7,.7,.75,3],folded:[.95,.75,.9,6],soap:[.3,.5,.9,6],linolium:[.28,.3,.32,6],whitepaint:[.8,.82,.85,6],beige:[.75,.7,.62,6],metalcounter:[.7,.72,.75,6],carts:[.6,.62,.66,3],washerglass:[.55,.75,.85,6],black:[.12,.12,.14,6],couch:[.8,.4,.2,6],teal:[.2,.6,.6,6],purple:[.6,.3,.7,6],circleopensign:[.2,1,.9,6],mattemetal:[.5,.52,.56,3],metal:[.75,.78,.8,3],clockfaces:[.9,.9,.85,6],clockpost:[.5,.5,.55,6],coinmachine:[.5,.55,.7,6],gumballs:[.9,.2,.2,6],red:[.9,.2,.2,6],soapdispenser:[.3,.5,.9,6],television:[.15,.15,.18,6],tvscreen:[.3,.6,.9,6]},defCol:[.6,.6,.6,6]},
+  station:{inworld:'INT_RadioStation',doors3:[ // a = the low x/z side, b = the high side
+   {ax:'x',box:[87.5,87.5,257.8,260.9],a:[85.4,258.6],b:[89.2,259.4]}, // hallway door 1
+   {ax:'x',box:[87.5,87.5,267.8,270.9],a:[85.7,269.4],b:[89.2,269.4]}, // hallway door 2
+   {ax:'z',box:[85.1,87.5,261,261],a:[86.3,259.2],b:[86.3,262.8]}], // studio door, inside door 1
+   doorMk:'DOOR_RadioStation',camPre:'CAM_Radio',fy:-9.2,autoFloor:1,eDoors:1,walk:['stairs'],glass:['window'],slab:-0.4,
+   fb:[77.8,92.2,253.4,273.9],floors:[{x0:77.8,x1:87.5,z0:253.4,z1:273.9,y:-0.4},{x0:87.5,x1:94.3,z0:253.4,z1:261.1,y:-0.4,vis:false},{x0:87.5,x1:89.3,z0:261.1,z1:266.2,y:-0.4,vis:false},{x0:92.2,x1:94.3,z0:261.1,z1:266.2,y:-0.4,vis:false},{x0:87.5,x1:94.3,z0:266.2,z1:273.9,y:-0.4,vis:false}], // upstairs rooms (visible) + corridor ground around the stairwell opening
+   name:'HLO 90.8 FM',neon:0xff4050,scale:.6,floorY:-5.05,light:3.2,cd:7,aika:1,exp:0.2,floor:[.2,.18,.18],
+   lights:[[-3.8,0,.5,0xffc080,1.6],[-5,1.5,-.5,0xff2030,1.2],[3,0,5,0x6080ff,1],[9,0,6,0xffd0a0,.9],[1.5,-2,8,0xffb070,.9],[-2,3,6,0xffe0b0,.8]],
+   cols:{'@soundproof':[.14,.14,.17,6],'@wall':[.35,.28,.22,0],door:[.4,.3,.22,0],onair:[.9,.1,.15,6],wall:[.35,.28,.22,0],desk:[.45,.3,.2,0],mixer:[.2,.2,.24,6],turntable:[.18,.18,.2,6],clock:[.9,.9,.8,6],lawnchair:[.3,.6,.4,3],chair:[.35,.2,.2,6],crate:[.2,.2,.25,3],records:[.15,.15,.18,6],cassette:[.8,.6,.2,6],casette:[.8,.6,.2,6],headphones:[.2,.2,.25,6],phone:[.7,.7,.65,6],mic:[.5,.5,.55,3],filecabinet:[.4,.45,.4,3],shelves:[.4,.28,.2,0],partition:[.4,.4,.45,3],trash:[.3,.3,.3,3],box:[.55,.42,.28,6],biggulp:[.9,.3,.5,6],soda:[.8,.2,.2,6],backpack:[.3,.5,.7,6],foldingtable:[.5,.4,.3,0],carts:[.4,.4,.45,3],wire:[.1,.1,.1,6],albumcover:[.8,.3,.5,6],bark:[.35,.25,.18,0],beige:[.62,.56,.48,1],blackcloth:[.12,.12,.14,6],blackleather:[.1,.1,.12,6],black:[.12,.12,.14,6],cardboard:[.6,.45,.3,6],cassettetape:[.8,.6,.2,6],clockfaces:[.9,.9,.8,6],clockpost:[.5,.5,.55,3],goldmetal:[.85,.7,.25,3],interiordoors:[.45,.38,.32,0],jazzcup:[.3,.6,.7,6],leaves:[.2,.5,.25,6],linolium:[.5,.48,.45,2],mattemetal:[.5,.52,.56,3],metal:[.75,.78,.8,3],milkcrate:[.2,.2,.25,3],planterpot:[.5,.3,.2,0],purple:[.45,.2,.55,6],sodacan:[.8,.2,.2,6],tamface:[.9,.75,.65,6],tamskin:[.9,.75,.65,6],teal:[.15,.5,.5,0],tunerandneedle:[.7,.7,.65,3],turntable:[.18,.18,.2,6],videoshelves:[.4,.3,.22,0],walls:[.5,.42,.35,1],whitehair:[.9,.9,.85,6],wood:[.45,.3,.18,0],circle003:[.55,.5,.45,3]},defCol:[.5,.45,.4,6]},
+  // ---- placeholder rooms. exits: at = S/N/E/W wall, to = map id or 'town', arrive = the portal id to appear at. bare = no counter/stools
+  aptlobby:{aika:1,inworld:'INT_Lobby',doorMk:'DOOR_Apt',camPre:'CAM_Lobby',fy:-1.38,sealed:1,
+   // the street doors are a cut (the lobby sits above the grass): this portal is the doors' inside, on the long east wall across from the desk; arrival is a couple of steps in, facing west
+   wPortals:[{id:'street',at:[44.3,136],sp:[43,136],hd:[-1,0],to:'town',ask:'Head back out?'}],
+   wSpawns:{elevator:[32.9,143.5,1,0]},
+   wElev:{doorL:'ElevatorDoorL',doorR:'ElevatorDoorR',box:'Elevator',in:[32.9,143.5],front:[37.8,143.5]},
+   name:'LOBBY',neon:0xffb060,scale:.5,floorY:-3.8,light:4,cd:7,exp:0.18,floor:[.58,.5,.44],fm:4,
+   // street door = the Spawn empty on the east wall. Elevator: doors shrink to open/close; 'in' = where she stands inside, 'front' = where she steps out / the E prompt
+   exits:[{id:'street',at:[20.9,-12.6],in:[-1,0],to:'town',ask:'Head back out?',useSpawn:1}],
+   spawns:{elevator:[-2.8,9.4,1,0]},
+   elev:{doorL:'ElevatorDoorL',doorR:'ElevatorDoorR',box:'Elevator',in:[-2.8,9.4],front:[3.4,9.4]},
+   lights:[[10.3,8,7.1,0xe8f0ff,1.3],[10.3,8,-3.5,0xe8f0ff,1.3],[10.3,8,-14,0xe8f0ff,1.3],[-4.4,5.5,9.4,0xfff0d0,1],[3.5,7,9.4,0xfff0d0,.9],[18,7,-12.6,0xfff0d0,.9],[17,7,2,0xe8f0ff,.8],[3,7,-18,0xe8f0ff,.8]],
+   cols:{aptmailboxes:[.6,.62,.65,6],bronze:[.7,.5,.25,3],citymap:[.75,.7,.55,6],metal:[.72,.74,.77,3],nameplate:[.8,.65,.2,3],trunk:[.35,.25,.18,0],walls:[.62,.56,.5,4],whitepaint:[.8,.82,.85,6],wood:[.45,.3,.18,0],lightfixture:[.9,.9,.85,6],light:[1.6,1.6,1.4,6],desk:[.5,.36,.26,6],planterpot:[.6,.35,.25,6],bark:[.35,.25,.18,6],leaves:[.25,.5,.3,6],frame:[.35,.25,.2,6],painting:[.6,.4,.7,6],
+    elevatordoor:[.72,.74,.77,6],elevator:[.55,.57,.6,6],lobby:[.62,.56,.5,4],bench:[.45,.32,.22,6],chair:[.4,.3,.25,6],phone:[.85,.85,.8,6],mailvoxes:[.6,.62,.65,6]},defCol:[.6,.55,.5,6]},
+  apartment:{aika:1,inworld:'INT_Apt',doorMk:'DOOR_Apt',camPre:'CAM_Apt',fy:6.57,noGlow:1,autoDoors:1,glass:['glass','patiodoors'],hide:['LOC_Apt'],elevArrive:1, /* hide: world nodes that vanish while you are inside, so the windows look out at the real map */
+   // front door = the Door panel in the south wall at x 30.4-32.5; the lift's arrival point is directly above the elevator car in the lobby
+   wPortals:[{id:'door',at:[31.45,144.6],sp:[31.45,144.6],hd:[0,-1],to:'aptlobby',arrive:'elevator',ask:'Head out?'}],
+   wSpawns:{elevator:[33,143.5,0,-1]},
+   name:"AIKA'S PLACE",neon:0x66c8ff,scale:.5,floorY:-5.1,light:2.2,cd:7,exp:0.22,ownFloor:1,floor:[.3,.26,.24],
+   // front door = the 5.2-wide panel in the south wall (x -8.9..-3.7); arrival from the elevator uses the Spawn empty beside it
+   exits:[{id:'door',at:[-6.3,16.4],in:[0,-1],to:'aptlobby',arrive:'elevator',ask:'Head out?',useSpawn:1}],
+   lights:[[-43.6,3,-13.5,0xffd9a0,1.1],[-11.8,3,1.8,0xffd9a0,1.1],[-15,-1.5,15,0x7fa8ff,.7],[0,2.5,4.1,0x6f86d8,.55],[0,2.5,9.7,0x6f86d8,.55],[-13.6,2.5,-14,0x6f86d8,.5],[-12,2,-9,0xffe8c0,.6],[-37,2,13,0x6f86d8,.5],[-20,5,8,0xffd9a0,.5]],
+   cols:{bronze:[.7,.5,.25,3],door:[.45,.3,.2,0],graffitiart:[.6,.3,.7,6],granite:[.35,.35,.38,6],jazzcup:[.3,.6,.7,6],purple:[.45,.2,.55,6],records:[.15,.15,.18,6],teal:[.15,.5,.5,0],television:[.15,.15,.18,6],tunerandneedle:[.7,.7,.65,3],vhs:[.12,.12,.16,6],whitepaint:[.8,.82,.85,6],wood:[.45,.3,.18,0],bedframe:[.4,.28,.2,6],bedspreadfold:[.62,.4,.58,6],bedspread:[.55,.3,.5,3],sheets:[.85,.85,.9,6],pillow:[.9,.85,.9,6],couch:[.4,.5,.4,6],
+    closetdoor:[.5,.38,.3,6],walls:[.46,.42,.48,4],counters:[.8,.78,.72,6],cabinets:[.5,.34,.22,6],sink:[.8,.82,.85,6],linolium:[.72,.68,.5,1],
+    laundrybasket:[.85,.8,.7,3],hoodie:[.45,.3,.6,6],clothing2:[.3,.4,.6,6],clothing3:[.7,.35,.3,6],windowpane:[.8,.8,.82,6],curtains:[.6,.3,.35,3],
+    frame:[.35,.25,.2,6],painting:[.6,.4,.7,6],answeringmachine:[.2,.2,.22,6],cleartop:[.5,.6,.7,6],clearplastic:[.5,.6,.7,6],buttons:[.9,.3,.3,6],vcr:[.18,.18,.2,6],
+    tilefloor:[.7,.72,.72,5],carpet:[.3,.24,.32,7],patio:[.45,.45,.48,1],brick:[.55,.3,.25,0],metal:[.7,.72,.75,6],black:[.1,.1,.12,6],
+    coffeepotglass:[.5,.35,.25,6],fridge:[.85,.86,.88,6],lamps:[.9,.8,.6,6],light:[1.6,1.5,1.2,6],wheels:[.9,.8,.3,6],board:[.2,.2,.25,6],axles:[.7,.7,.72,6],
+    alarmclockface:[.9,.9,.7,6],alarmclock:[.8,.25,.25,6],magazine:[.85,.4,.5,6],mail:[.9,.9,.85,6],wire:[.1,.1,.12,6],
+    backpack:[.3,.45,.6,6],biggulp:[.9,.2,.3,6],cassettetape:[.15,.15,.18,6],craterecords:[.2,.2,.25,6],crate:[.5,.4,.3,6],headphones:[.15,.15,.2,6],turntables:[.25,.25,.28,6],
+    foldingtable:[.6,.5,.4,6],sidetable:[.55,.4,.3,6],coffeetable:[.5,.38,.3,6],table:[.55,.4,.3,6],chair:[.55,.4,.3,6],mirrorlegs:[.4,.3,.25,6],mirror:[.7,.8,.85,6],
+    pizzabox:[.8,.7,.5,6],triptych:[.5,.4,.7,6],zong:[.3,.3,.35,6],phone:[.85,.85,.8,6],trash:[.4,.4,.42,6],tvstand:[.35,.25,.2,6],tv:[.15,.15,.17,6],
+    vhsstack:[.2,.2,.25,6],gameblok:[.3,.3,.5,6],controller:[.4,.4,.45,6],remote:[.15,.15,.17,6],bookshelf:[.45,.32,.22,6],speaker:[.2,.2,.22,6],
+    lawnchair:[.4,.6,.5,3],steamertrunk:[.4,.3,.22,6],outsidetable:[.5,.5,.52,6],microwave:[.8,.8,.82,6],stove:[.8,.8,.82,6],armchair:[.4,.5,.4,6],clock:[.8,.75,.6,6],'beer.001':[.32,.18,.07,6],beer:[.32,.18,.07,6],'beerlabel.001':[.9,.85,.7,6],beerlabel:[.9,.85,.7,6],milkcarton:[.93,.94,.96,6],sauce:[.7,.08,.05,6],saucelabel:[.92,.78,.25,6],leftovers:[.55,.4,.2,6],blueplastic:[.2,.4,.75,6],picklejar:[.5,.58,.28,6],mattemetal:[.55,.57,.6,6]},defCol:[.6,.55,.5,6]},
+  video:{inworld:'INT_VideoRental',doorMk:'DOOR_Video_G',camPre:'CAM_Video',autoFloor:1,aika:1,exp:0.18,cd:7,name:'VIDEO PLUS',neon:0x60a0ff,size:[26,16],wall:[.22,.26,.42],floor:[.28,.28,.38],prop:[.3,.35,.6],light:4,tile:6,
+   exits:[{id:'door',at:'S',to:'town',ask:'Head back out?'}],
+   lights:[[0,7,0,0xcfe0ff,1.2],[0,7,0,0xb8c8ff,1.2],[0,7,0,0xffd9a0,1],[0,7,0,0xd0a0ff,1]], // only colour+strength are used (they sit at the room's corners)
+   cols:{walls:[.32,.36,.55,1],videoshelves:[.4,.45,.75,6],vhs:[.1,.1,.14,6],bigdisplay:[.9,.2,.7,6],candydisplay:[.9,.3,.55,6],cyskoboxes:[.6,.45,.3,6],iggy:[.85,.82,.75,6],redgem:[.95,.1,.2,6],light:[1.6,1.6,1.4,6],lightfixture:[.9,.9,.85,6],metalcounter:[.7,.72,.75,6],register:[.25,.28,.3,6]},defCol:[.6,.6,.6,6]},
+  convenience:{aika:1,inworld:'INT_GasStation',doorMk:'DOOR_Gas_G',camPre:'CAM_Gas',autoFloor:1,inOff:[0,.8],name:'GAS & GO',neon:0xffd070,scale:.5,floorY:-1.13,light:4,cd:7,exp:0.18,floor:[.62,.64,.6],fm:4,
+   // entrance = south wall by the Spawn empty
+   exits:[{id:'door',at:[9.3,-7.3],in:[0,1],to:'town',ask:'Head back out?',useSpawn:1}],
+   lights:[[11,15,2,0xe8f0ff,1.3],[11,15,12,0xe8f0ff,1.3],[11,15,21,0xe8f0ff,1.2],[24,15,4,0xfff0d0,1.2],[24,15,12,0xfff0d0,1.2],[24,15,22,0xfff0d0,1.2],[36,15,4,0xe8f0ff,1.2],[36,15,16,0xe8f0ff,1.2],[6.3,8,22,0xff4fd0,1.2],[41,7,22,0x60e0ff,1.1],[7,7,10,0xffd9a0,1]],
+   cols:{walls:[.62,.66,.6,1],floor:[.5,.5,.5,6],foldingchair:[.3,.3,.35,3],aisleshelves:[.85,.85,.9,3],stuffuptop:[.9,.4,.3,6],shelves:[.85,.85,.9,3],drinksfridges:[.55,.8,.9,3],sunglassesrack:[.3,.3,.35,3],aisledisplay:[.9,.6,.2,6],chipsdisplay:[.95,.35,.2,6],booksdisplay:[.5,.3,.6,6],crate:[.5,.4,.3,0],tabletop:[.85,.85,.8,6],table:[.55,.4,.3,0],icecreamcase:[.9,.9,.95,6],counterdisplay:[.9,.6,.8,6],candydisplay:[.9,.3,.55,6],counter:[.7,.45,.3,0],cardsrack:[.3,.5,.8,6],metal:[.75,.78,.8,3],black:[.12,.12,.14,6],coffeepotglass:[.5,.35,.25,6],cups:[.95,.95,.95,6],stirrercup:[.9,.9,.9,6],stirrers:[.9,.8,.4,6],sugarshaker:[.9,.9,.9,6],register:[.25,.28,.3,6],takeapenny:[.8,.5,.2,6],slushmachine:[.3,.75,.95,6],slushybutton1:[.95,.2,.4,6],slushybutton2:[.3,.9,.4,6],slushybutton3:[.95,.9,.2,6],cupholder:[.9,.2,.3,6],cardboard:[.6,.45,.3,6],bigdisplay:[.9,.2,.7,6],lightfixture:[.9,.9,.85,6],light:[1.6,1.6,1.4,6],newspapers:[.85,.85,.8,6],cyskoboxes:[.6,.45,.3,6],wood:[.5,.35,.2,0],green:[.2,.6,.3,6],lottotickets:[.95,.85,.3,6],jazzcup:[.3,.6,.7,6]},defCol:[.6,.6,.6,6]}};
+ const RM={};
+ // Glass: any mesh whose MATERIAL or mesh name contains 'glass' or 'window' gets this night-skyline view (unlit, so it glows)
+ let GM=null;const glassMat=()=>{if(GM)return GM;const cv=document.createElement('canvas');cv.width=256;cv.height=64;const x=cv.getContext('2d'),gr=x.createLinearGradient(0,0,0,64);gr.addColorStop(0,'#0a0c22');gr.addColorStop(1,'#2a2448');x.fillStyle=gr;x.fillRect(0,0,256,64);
+  let sd=5;const r=()=>(sd=sd*16807%2147483647)/2147483647;x.fillStyle='#9aa8ff';for(let i=0;i<30;i++)x.fillRect(r()*256|0,r()*24|0,1,1);
+  for(let bx=0;bx<256;){const w=8+(r()*16|0),h=14+(r()*34|0);x.fillStyle='#07080f';x.fillRect(bx,64-h,w,h);for(let k=0;k<h/5;k++)if(r()<.35){x.fillStyle=r()<.8?'#ffc880':'#8fd0ff';x.fillRect(bx+1+(r()*(w-3)|0),64-h+2+k*5,1,2)}bx+=w+1}
+  x.fillStyle='#ff3040';x.fillRect(214,6,2,2);const tx=new T.CanvasTexture(cv);tx.magFilter=tx.minFilter=T.NearestFilter;tx.wrapS=T.RepeatWrapping;tx.wrapT=T.ClampToEdgeWrapping;return GM=new T.ShaderMaterial({uniforms:{uRes:U.uRes,uSnap:{value:1},uTex:{value:tx}},side:T.DoubleSide,vertexShader:VS,fragmentShader:GFS})};
+ let CG=null;const clearGlassMat=()=>CG||(CG=new T.ShaderMaterial({uniforms:{uRes:U.uRes,uSnap:{value:1}},side:T.DoubleSide,transparent:true,depthWrite:false,vertexShader:VS,fragmentShader:`varying vec3 vW;void main(){float g=step(.93,.5+.5*sin((vW.x+vW.y*1.7+vW.z)*3.));gl_FragColor=vec4(vec3(.55,.75,.95)*(.9+.3*g),.07+.09*g);}`}));
+ const ring=(x,z,hx)=>{const m=new T.Mesh(new T.RingGeometry(1.1,1.7,8),new T.MeshBasicMaterial({color:hx,transparent:true,opacity:.8,fog:false,side:T.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4}));m.rotation.x=-Math.PI/2;m.position.set(x,GY+.35,z);return m} /* marker only, not drawn */;
+ const mkPortal=(e,x,z,sx,sz,hd,col)=>({id:e.id,to:e.to,arrive:e.arrive,ask:e.ask,x,z,sx,sz,hd,sup:0,mk:ring(x,z,col)});
+ async function room(id){if(RM[id])return RM[id];const c=MAPS[id];if(c.inworld&&INTM[c.inworld]&&doorFrame(c.doorMk,c.inworld))return RM[id]=inRoom(id,c);if(!c.size){console.error('[rooms] "'+id+'" has no in-world interior: expected a '+(c.inworld||'INT_*')+' group and a '+(c.doorMk||'DOOR_*')+' marker in the world GLB');return null}const ox=1500+Object.keys(MAPS).indexOf(id)*120,[w,d]=c.size,h=8,x0=ox-w/2,x1=ox+w/2,z0=-d/2,z1=d/2;
+  const bx=(x,y,z,sx,sy,sz,m,solid=1)=>{const o=new T.Mesh(new T.BoxGeometry(sx,sy,sz),m);o.position.set(x,GY+y,z);o.updateMatrixWorld();sc.add(o);if(solid)coll.push(o);return o},wm=mat(c.wall,0,0,0,0,1,c.tile);
+  ground.push(bx(ox,-.5,0,w,1,d,mat(c.floor,0,0,2,0,0),0));bx(ox,h+.5,0,w,1,d,mat([.12,.12,.15],0,0,0,0,1,6),0);
+  bx(ox,h/2,z0-.5,w,h,1,wm);bx(ox,h/2,z1+.5,w,h,1,wm);bx(x0-.5,h/2,0,1,h,d,wm);bx(x1+.5,h/2,0,1,h,d,wm);
+  if(!c.bare){bx(ox,1.1,z0+2.5,w*.6,2.2,2.4,mat(c.prop,0,0,0,0,1,0));for(let i=0;i<4;i++)bx(ox-w*.25+i*w*.17,.8,z0+5,1,1.6,1,mat(c.prop,0,0,0,0,1,3))}
+  const n0=lights.length;sign(c.name,c.neon,new T.Box3(V(x0,GY,z0),V(x1,GY+7,z0+1)),{a:'z',p:z0+.3,s:1},.5,1);const il=lights.splice(n0);il.push({p:V(ox,GY+6,0),c:new T.Color(0xffd9a0),i:1.6});
+  const PS={S:[ox,z1-1.2,0,-1],N:[ox,z0+1.2,0,1],E:[x1-1.2,0,-1,0],W:[x0+1.2,0,1,0]},portals=c.exits.map(e=>{const[x,z,ix,iz]=PS[e.at];return mkPortal(e,x,z,x+ix*3.4,z+iz*3.4,Math.atan2(ix,iz),c.neon)});
+  return RM[id]={lights:il,light:c.light,cd:c.cd,b:{x0:x0+1.5,x1:x1-1.5,z0:z0+1.5,z1:z1-1.5},portals}}
+ const doors=[];
+ spots.forEach(sp=>{const key=sp.n.toLowerCase().replace(/ /g,''),c0=DOORS[key],f=c0&&face(sp.b);if(!f)return;const b=sp.b;
+  (c0.multi||[{...c0,t:.5}]).forEach((c,i)=>{const al=f.a==='x'?b.min.z+(b.max.z-b.min.z)*c.t:b.min.x+(b.max.x-b.min.x)*c.t,o=f.p+f.s*2.8,x=f.a==='x'?o:al,z=f.a==='x'?al:o;
+   doors.push({key:key+i,c,x,z,nx:f.a==='x'?f.s:0,nz:f.a==='z'?f.s:0,mk:ring(x,z,c.closed?0x556070:c.color),sup:0})})});
+ // ===== markers straight from the map GLB: DOOR_ empties, CAM_ cameras, HOP_ empties, INT_ interiors (built in place, shown only while inside)
+ const WM=window.__WORLD,MK={doors:{},cams:[],hops:[]};
+ {WM.updateMatrixWorld(true);WM.traverse(o=>{if(o.isCamera&&/^CAM_/i.test(o.name))MK.cams.push({n:o.name,p:o.getWorldPosition(V(0,0,0)),q:o.getWorldQuaternion(new T.Quaternion()),f:o.fov});
+   else if(/^DOOR_/i.test(o.name))MK.doors[o.name]=o.getWorldPosition(V(0,0,0));else if(/^HOP_/i.test(o.name))MK.hops.push({n:o.name,p:o.getWorldPosition(V(0,0,0))})})}
+ // a DOOR_ empty has no facing, so work it out: the street side is whichever way points away from the middle of its interior
+ const doorFrame=(dn,inn)=>{const p=MK.doors[dn],I=WM.getObjectByName(inn);if(!p||!I)return null;const bb=new T.Box3().setFromObject(I),w=[[Math.abs(p.x-bb.min.x),-1,0],[Math.abs(p.x-bb.max.x),1,0],[Math.abs(p.z-bb.min.z),0,-1],[Math.abs(p.z-bb.max.z),0,1]].sort((a,b)=>a[0]-b[0])[0];return{p,bb,nx:w[1],nz:w[2]}}; // the door sits on the wall of the interior's box it is closest to; nx,nz = that wall's outward direction
+ const DOORW={laundromat:{dm:'DOOR_Laund_G',int:'INT_Laundromat'},diner:{dm:'DOOR_Diner_dbl_G',int:'INT_Diner'},gasstation:{dm:'DOOR_Gas_G',int:'INT_GasStation'},bar:{dm:'DOOR_Bar',int:'INT_Bar'},videorental:{dm:'DOOR_Video_G',int:'INT_VideoRental'},radiostation:{dm:'DOOR_RadioStation',int:'INT_RadioStation'},apartments1:{dm:'DOOR_Apt',int:'INT_Lobby'}}; // (the lobby's glass double doors get no ring: she only goes in there by cutscene)
+ for(const k in DOORW){const f=doorFrame(DOORW[k].dm,DOORW[k].int),c=DOORS[k];if(!f||!c)continue;const x=f.p.x+f.nx*2.8,z=f.p.z+f.nz*2.8;
+  doors.push({key:k+'W',c:{...c,map:c.map||k,arrive:c.arrive||'door'},x,z,nx:f.nx,nz:f.nz,mk:ring(x,z,c.color),sup:0})}
+ const AMB_OUT=.75; // how bright interiors look from the street
+ function inRoom(id,c){const ms=INTM[c.inworld],f=doorFrame(c.doorMk,c.inworld),bb=f.bb,fy=c.fy!==undefined?c.fy:bb.min.y,ground0=[],coll0=[],dl=[]; // fy: first-floor height when the lowest geometry sits below the real floor
+  // eDoors: doors stay closed and solid; OPEN fades Aika through. Finds 'Door' meshes, plus the upright door-sized faces inside InteriorDoors
+  const swing={};if(c.eDoors)ms.forEach(o=>{const n=(o.material&&o.material.name)||'';if(!/^(interior)?doors?$/i.test(n))return;o.updateWorldMatrix(true,false);
+   const add=b=>{const s=b.getSize(V(0,0,0)),w=Math.max(s.x,s.z);if(Math.min(s.x,s.z)<.3&&s.y>3&&s.y<4.5&&w>2&&w<4){const q=b.getCenter(V(0,0,0));swing[q.x.toFixed(0)+','+q.z.toFixed(0)]={q,ax:s.x<s.z?'x':'z',y:b.min.y}}};
+   if(/^doors?$/i.test(n)){add(new T.Box3().setFromObject(o));return}
+   const a=o.geometry.attributes.position,ix=o.geometry.index;for(let t=0,N=ix?ix.count:a.count;t<N;t+=3)add(new T.Box3().setFromPoints([0,1,2].map(j=>V(0,0,0).fromBufferAttribute(a,ix?ix.getX(t+j):t+j).applyMatrix4(o.matrixWorld))))});
+  ms.forEach(o=>{const mnm=((o.material&&o.material.name)||'').toLowerCase(),n=mnm+' '+o.name.toLowerCase(),q=c.cols[mnm]?mnm:Object.keys(c.cols).find(z=>n.includes(z)),v=q?c.cols[q]:c.defCol;
+   o.userData.mn=o.userData.mn||mnm;o.material=mat([v[0],v[1],v[2]],0,0,0,AMB_OUT,1,v[3],v[3],1);Object.assign(o.material,{polygonOffset:true,polygonOffsetFactor:0/*was -2: slope offset bled through walls*/,polygonOffsetUnits:-6}); // pieces lying flush on another surface (washer doors, TV screen) get pulled a bit further forward // interior always wins over the building's own floor slab (they sit only 0.01 apart)
+   {const sm=signMat(o,mnm);if(sm)o.material=sm} // painted sign (the laundromat's oval OPEN)
+   if(c.glass&&c.glass.includes(mnm)){o.material=clearGlassMat();o.renderOrder=3;o.userData.noCam=1} // interior glass (e.g. the studio window): see-through from both sides, still solid
+   o.visible=true;
+   if(c.autoDoors&&/^door/.test(mnm)){ /* the Door material is usually ONE merged mesh holding every door in the room: split it into one mesh per connected piece so each leaf vanishes by its own position, not the middle of the room */
+    const g=o.geometry,ps=g&&g.attributes&&g.attributes.position;let parts=null;
+    if(ps&&o.parent){const ix=g.index,nt=ix?ix.count/3|0:ps.count/3|0,tid=i=>[0,1,2].map(k=>ix?ix.getX(i*3+k):i*3+k),par=[],fd=i=>{while(par[i]!==i)i=par[i]=par[par[i]];return i},km=new Map();
+     for(let i=0;i<nt;i++)par[i]=i;
+     for(let i=0;i<nt;i++)for(const id of tid(i)){const k=Math.round(ps.getX(id)*500)+','+Math.round(ps.getY(id)*500)+','+Math.round(ps.getZ(id)*500),j=km.get(k);if(j===undefined)km.set(k,i);else par[fd(i)]=fd(j)}
+     const grp=new Map();for(let i=0;i<nt;i++){const r=fd(i);if(!grp.has(r))grp.set(r,[]);grp.get(r).push(...tid(i))}
+     if(grp.size>1){parts=[];grp.forEach(ids=>{const ng=new T.BufferGeometry();for(const k in g.attributes)ng.setAttribute(k,g.attributes[k]);ng.setIndex(ids);{const bx=new T.Box3();ids.forEach(id=>bx.expandByPoint(V(ps.getX(id),ps.getY(id),ps.getZ(id))));ng.boundingBox=bx;ng.boundingSphere=bx.getBoundingSphere(new T.Sphere())}const m=new T.Mesh(ng,o.material);m.position.copy(o.position);m.quaternion.copy(o.quaternion);m.scale.copy(o.scale);m.name=o.name;m.userData={...o.userData};m.renderOrder=o.renderOrder;o.parent.add(m);m.updateMatrixWorld(true);m.visible=true;parts.push(m);ms.push(m)});o.parent.remove(o);o.visible=false}}
+    (parts||[o]).forEach(p=>dl.push(p));return} // door leaves are never solid; they vanish when Aika gets close (doorAnim)
+   coll0.push(o);if(c.walk&&c.walk.some(z=>o.name.toLowerCase().includes(z))){o.userData.walk=1;ground0.push(o)}}); // walk: stairs -- walkable ground, and risers under the step height don't block
+  /* FLOOR FIX: (1) generated floors used to sit at the room's lowest vertex +.02, which is exactly level with (or just under) the sidewalk / parking lot -> z-fight. Now: find the highest ground under the footprint and sit .08 above it (setFloor('id',offset) tunes it live).
+ (2) c.fb = [x0,x1,z0,z1] clips the generated floor + walkable plane to the real interior (the radio station's ground floor stops at its east wall; the bbox also covers the porch under the overhang). */
+const fb=c.fb||[bb.min.x,bb.max.x,bb.min.z,bb.max.z];let gy0=fy,fmh=null;
+if(c.autoFloor){const r2=new T.Raycaster();for(const[a,b]of[[.1,.1],[.5,.1],[.9,.1],[.1,.5],[.5,.5],[.9,.5],[.1,.9],[.5,.9],[.9,.9]]){r2.set(V(fb[0]+(fb[1]-fb[0])*a,fy+1,fb[2]+(fb[3]-fb[2])*b),V(0,-1,0));r2.far=1.6;const h=r2.intersectObjects(ground,false)[0];if(h&&h.point.y>gy0&&h.point.y<fy+.6)gy0=h.point.y}}
+const fz=c.autoFloor?gy0+(window.FLR&&window.FLR[id]!==undefined?window.FLR[id]:.08):fy+.02;
+if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],Math.max(1,Math.ceil((fb[1]-fb[0])/4)),Math.max(1,Math.ceil((fb[3]-fb[2])/4))),mat(c.floor,0,0,c.fm||2,AMB_OUT,1));fm.rotation.x=-Math.PI/2;fm.position.set((fb[0]+fb[1])/2,fz,(fb[2]+fb[3])/2);Object.assign(fm.material,{polygonOffset:true,polygonOffsetFactor:id==='station'?-2:0 /* station floors need the slope nudge to beat the building slab */,polygonOffsetUnits:-6});fm.updateMatrixWorld();sc.add(fm);ms.push(fm);fmh=fm} // generated floor (uses the same lighting/ambient toggle as the rest of the interior)
+  if(!c.sealed)WM.traverse(o=>{if(o.isMesh&&o.userData.mn==='glass'){const g=new T.Box3().setFromObject(o).getCenter(V(0,0,0));if(g.x>bb.min.x-1.5&&g.x<bb.max.x+1.5&&g.z>bb.min.z-1.5&&g.z<bb.max.z+1.5&&g.y>bb.min.y-1&&g.y<bb.max.y+1){o.material=clearGlassMat();o.renderOrder=3;o.userData.noCam=1}}}); // shop windows become see-through
+  (c.floors||[]).forEach(r=>{const m=new T.Mesh(new T.PlaneGeometry(r.x1-r.x0,r.z1-r.z0),r.vis===false?new T.MeshBasicMaterial():mat(c.floor,0,0,c.fm||2,AMB_OUT,1));m.rotation.x=-Math.PI/2;m.position.set((r.x0+r.x1)/2,r.y+.02,(r.z0+r.z1)/2);
+   if(r.vis===false)m.visible=false;else{Object.assign(m.material,{polygonOffset:true,polygonOffsetFactor:id==='station'?-2:0 /* floors beat the building slab */,polygonOffsetUnits:-6});ms.push(m)}m.updateMatrixWorld();sc.add(m);ground0.push(m)}); // extra floors (upper storeys): visible ones are lit like the room, invisible ones just give ground
+  const fl=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2]),new T.MeshBasicMaterial());fl.rotation.x=-Math.PI/2;fl.position.set((fb[0]+fb[1])/2,fz,(fb[2]+fb[3])/2);fl.visible=false;fl.updateMatrixWorld();sc.add(fl);ground0.push(fl); // invisible walkable floor at the interior's lowest point
+  const cx=(bb.min.x+bb.max.x)/2,cz=(bb.min.z+bb.max.z)/2,hx=(bb.max.x-bb.min.x)*.27,hz=(bb.max.z-bb.min.z)*.27,L=c.lights,
+   lts=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b],i)=>({p:V(cx+a*hx,fy+5.2,cz+b*hz),c:new T.Color(L[i][3]),i:L[i][4]}));
+  lts.push({p:V(bb.min.x+2,fy+3.5,cz),c:new T.Color(c.neon),i:1});
+  if(!c.sealed&&!c.noGlow)for(const dz of[-6,6])lights.push({p:V(f.p.x+f.nx*7+(f.nz?dz:0),fy+3,f.p.z+f.nz*7+(f.nx?dz:0)),c:new T.Color(L[0][3]),i:.3}); // glow from the windows onto the sidewalk (town lights)
+  const oo=c.inOff||[0,0],mkp=(e,x,z,sx,sz,h0,y)=>{const p=mkPortal(e,x,z,sx,sz,h0,c.neon);p.y=y;p.mk.position.y=y+.35;p.mk.visible=false;return p}, // portal = ring + arrival point (the ring stays hidden until you're inside)
+   pts=c.wPortals?c.wPortals.map(e=>mkp(e,e.at[0],e.at[1],e.sp[0],e.sp[1],Math.atan2(e.hd[0],e.hd[1]),e.y!==undefined?e.y:fy)):[mkp({id:'door',to:'town',ask:'Head back out?'},f.p.x-f.nx*1.9+oo[0],f.p.z-f.nz*1.9+oo[1],f.p.x-f.nx*3.6+oo[0],f.p.z-f.nz*3.6+oo[1],Math.atan2(-f.nx,-f.nz),fy)], // wPortals = explicit list; otherwise one portal just inside the street door (inOff nudges it along the wall)
+   spawns={},acts=[],onArrive={},rings=pts.map(p=>p.mk);let elev=null;
+  if(c.doors3){ // hand-placed doors: box = where the OPEN prompt shows, a/b = [x,z] landing spot on each side
+    for(const d of c.doors3)acts.push({x:(d.box[0]+d.box[1])/2,z:(d.box[2]+d.box[3])/2,y:-.4,box:{x0:d.box[0],x1:d.box[1],z0:d.box[2],z1:d.box[3]},label:'OPEN',run:async()=>{
+      const i=d.ax==='x'?0:1,mid=(d.box[i*2]+d.box[i*2+1])/2,far=P[d.ax]>mid?d.a:d.b;busy=1;await fade(1);
+      hd=Math.atan2(far[0]-P.x,far[1]-P.z);P.x=far[0];P.z=far[1];spd=0;vy=0;first=true;await fade(0);busy=0}})}
+  else Object.values(swing).forEach(d=>acts.push({x:d.q.x,z:d.q.z,y:d.y,label:'OPEN',run:async()=>{const side=P[d.ax]>d.q[d.ax]?-1:1;busy=1;await fade(1);
+   P.x=d.q.x;P.z=d.q.z;P[d.ax]+=side*1.8;hd=d.ax==='x'?side*Math.PI/2:(side>0?0:Math.PI);spd=0;vy=0;first=true;await fade(0);busy=0}}));
+  for(const k in(c.wSpawns||{})){const v=c.wSpawns[k];spawns[k]={sx:v[0],sz:v[1],x:v[0],z:v[1],hd:Math.atan2(v[2],v[3]),y:v[4]!==undefined?v[4]:fy}} // named arrival points: [x,z,facing x,facing z]
+  if(c.wElev){const E=c.wElev,get=n=>ms.find(o=>o.name===n),dL=get(E.doorL),dR=get(E.doorR),bx=get(E.box);
+   if(dL&&dR&&bx){const bL=new T.Box3().setFromObject(dL),bR=new T.Box3().setFromObject(dR),bU=bL.clone().union(bR),ax=(bU.max.z-bU.min.z)>(bU.max.x-bU.min.x)?'z':'x',mid=(bU.min[ax]+bU.max[ax])/2,
+     pivot=(o,bb2)=>{const g=new T.Group(),edge=Math.abs(bb2.min[ax]-mid)>Math.abs(bb2.max[ax]-mid)?bb2.min[ax]:bb2.max[ax];g.position.set(ax==='x'?edge:0,0,ax==='z'?edge:0);sc.add(g);g.updateMatrixWorld(true);o.updateWorldMatrix(true,false);g.attach(o);return g}, // the panel stays exactly where it is, but now scales toward its outer edge in world axes
+     pL=pivot(dL,bL),pR=pivot(dR,bR),pB=(()=>{const g=new T.Group();sc.add(g);g.updateMatrixWorld(true);bx.updateWorldMatrix(true,false);g.attach(bx);return g})();
+    elev={t:0,target:0,dy:0,inX:E.in[0],inZ:E.in[1],outX:E.front[0],outZ:E.front[1],
+     fn:(sv,dy,closed)=>{pL.scale[ax]=sv;pR.scale[ax]=sv;pL.position.y=pR.position.y=pB.position.y=dy;for(const o of[dL,dR]){const i=coll.indexOf(o);if(closed&&i<0)coll.push(o);else if(!closed&&i>=0)coll.splice(i,1)}}}; // doors only block while (nearly) closed
+    const er=ring(E.front[0],E.front[1],0x33ffe0);er.position.y=fy+.35;er.visible=false;rings.push(er);
+    acts.push({x:E.front[0],z:E.front[1],label:'ELEVATOR',run:()=>rideUp()});onArrive.elevator=()=>elevatorArrive()}}
+  if(c.elevArrive)onArrive.elevator=()=>{ding();shake=.6;stepIn(2.2)}; // arriving from the lift (apartment side): chime, a little rumble, step forward
+  const cams=MK.cams.filter(k=>k.n.startsWith(c.camPre||'@@')),on=v=>{ms.forEach(o=>{o.material.polygonOffset=v||!o.userData.interior;const u=o.material.uniforms;if(u&&u.uAmb)u.uAmb.value=v?0:AMB_OUT;if(c.sealed)o.visible=v});rings.forEach(m=>m.visible=v);(c.hide||[]).forEach(nm=>{const h=window.__WORLD.getObjectByName(nm);if(h)h.visible=!v});
+   if(v){ground0.forEach(o=>ground.push(o));coll0.forEach(o=>coll.push(o))}else for(const[a,b]of[[ground,ground0],[coll,coll0]])b.forEach(o=>{const i=a.indexOf(o);if(i>=0)a.splice(i,1)})};
+  ms.forEach(o=>{o.userData.interior=c.inworld!=='INT_Diner';o.material.polygonOffset=!o.userData.interior /* diner floor needs its offset from outside too */});
+  if(c.sealed)ms.forEach(o=>o.visible=false); // sealed (windowless) rooms: only drawn while you're inside
+  return{c0:coll0,fm:fmh,fl,gy:gy0,lights:lts,light:c.light,cd:c.cd,aika:c.aika,exp:c.exp,b:{x0:bb.min.x+.9,x1:bb.max.x-.9,z0:bb.min.z+.9,z1:bb.max.z-.9},portals:pts,spawns,acts,elev,onArrive,cams,cam:null,on,doors:dl.map(o=>{const q=new T.Box3().setFromObject(o).getCenter(V(0,0,0));return{o,x:q.x,z:q.z,keep:pts.some(p=>Math.hypot(p.x-q.x,p.z-q.z)<4)}}),get ceil(){return c.slab!==undefined&&P.y<c.slab-.5?c.slab-.5:bb.max.y}}} // slab: while Aika is below the upper floor the camera stays below it too
+
+ Object.keys(MAPS).forEach(id=>{const c=MAPS[id];if(c.inworld&&INTM[c.inworld]&&doorFrame(c.doorMk,c.inworld))RM[id]=inRoom(id,c)});
+ window.setFloor=(id,off)=>{const r=RM[id];if(!r||!r.fl){console.log('rooms:',Object.keys(RM).join(', '));return}const y=r.gy+off;if(r.fm){r.fm.position.y=y;r.fm.updateMatrixWorld()}r.fl.position.y=y;r.fl.updateMatrixWorld();console.log(id,'floor y =',y.toFixed(3),'(ground',r.gy.toFixed(3),'+',off+')')}; // dev: setFloor('video',.15) raises/lowers a room's generated floor live
+ /* ===================== EVENTS =====================
+    Every interactable EVENT_ object is one entry in EVENTS (window.EVENTS, editable live). An entry is:
+      label : the prompt shown on the button          text : array of lines, or a function (STATE)=>array (text-only events)
+      run   : async function for anything fancier than text (sleep, sit on the couch, ...)
+    window.AIKA_STATE = {day, slept, flags, nightT, nightLimit}: nightLimit (seconds, 0 = off) is the timer that ends the night by itself. */
+ {const WW=window.__WORLD,fd=v=>new Promise(r=>{$('fade').style.opacity=v;setTimeout(r,380)}),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+  const S=window.AIKA_STATE={day:1,slept:0,flags:{},nightT:0,nightLimit:0,ending:0,lastEnd:null};
+  const EC=window.EVCAM={on:0,p:V(0,0,0),t:V(0,0,0),sp:V(0,0,0),st:V(0,0,0)};
+  const camTo=(p,t)=>{const d=new T.Vector3();EC.sp.copy(cam.position);cam.getWorldDirection(d);EC.st.copy(cam.position).addScaledVector(d,8);EC.p.set(...p);EC.t.set(...t);EC.on=1};
+  const say=async L=>{for(const l of(Array.isArray(L)?L:[L]))await Dlg.say(l)};
+  const held=new Map(),lightOn=(R,g)=>{const L=R.lights;if(held.has(g))return;if(L.length>=12){held.set(g,L[11]);L[11]=g}else{held.set(g,null);L.push(g)}setLights(L)},
+   lightOff=(R,g)=>{if(!held.has(g))return;const L=R.lights,old=held.get(g);held.delete(g);const k=L.indexOf(g);if(old)L[k]=old;else if(k>=0)L.splice(k,1);setLights(L)};
+  const box=n=>{WW.updateMatrixWorld(true);return new T.Box3().setFromObject(WW.getObjectByName(n))};
+  // --- ending a night: the bed and the (future) timer both come through here
+  async function endNight(reason){if(S.ending)return;S.ending=1;S.lastEnd=reason;
+   if(reason==='timer')await say("It's gotten late. Where does the time go...");
+   await fd(1);S.day++;S.nightT=0;window.AIKA.newNight();PS.tgt=0;toast('DAY '+S.day,3200);await sleep(900);await fd(0);S.ending=0}
+  setInterval(()=>{if(S.nightLimit>0&&!S.ending&&!Dlg.open&&++S.nightT>=S.nightLimit)endNight('timer')},1000);
+  // --- the answering machine's messages, by day (placeholders: write your own)
+  const MSG={1:['Beep. One new message.','"Hey, it\'s me. Call me back. Or don\'t. Okay. Bye."'],2:['Beep. One new message.','"Aika? Pick up. ...Fine. Call me."'],default:['The machine just hums. No new messages.']};
+  // --- couch / TV
+  async function watchTV(){const AR=RM.apartment,cb=box('Couch'),tb=box('EVENT_TV'),tc=tb.getCenter(V(0,0,0)),p0=P.clone(),h0=hd,sx=(cb.min.x+cb.max.x)/2,sz=cb.min.z+1.15,fy=AR.gy;
+   const glow={p:V(tc.x,tc.y,tc.z-1.1),c:new T.Color(.55,.7,1),i:.5};
+   await fd(1);P.set(sx,P.y,sz+.7/*slide forward off the backrest*/);hd=0;PS.name='sit';PS.tgt=1;PS.k=1;camTo([sx+4.6,fy+3.4,sz+.2],[sx-.2,fy+1.9,sz+2.2]);lightOn(AR,glow);const fl=setInterval(()=>{glow.i=.3+Math.random()*.4},110);await fd(0);
+   await say(S.flags.tvLines||['A rerun of something. A laugh track that never quite lands.','Okay. Just one more episode.']);
+   await fd(1);clearInterval(fl);lightOff(AR,glow);PS.tgt=0;PS.k=0;EC.on=0;P.copy(p0);hd=h0;await fd(0)}
+  // --- mirror
+  async function mirror(){const mb=box('EVENT_Mirror'),x=mb.max.x+1.1,z=(mb.min.z+mb.max.z)/2,fy=RM.apartment.gy;
+   await apGo(x,z,{r:.45,timeout:2.2});if(Math.hypot(P.x-x,P.z-z)>.9){await fd(1);P.x=x;P.z=z;await fd(0)}
+   spd=0;await sleep(300);hd=-Math.PI/2;PS.name='mirror';PS.tgt=1;camTo([x+3.9,fy+4.3,z+2.4],[x-1.3,fy+2.3,z-.3]);await sleep(600); /* a mirror only shows what lines up with the lens: over her shoulder, slightly off-axis, so you see her reflection beside her */
+   await say(['Okay. Hair: fine. Face: a face.','Looking good, Aika. Mostly.']);PS.tgt=0;EC.on=0}
+  // --- bed
+  async function bed(){if(await Dlg.choice('Go to sleep?',['Sleep','Not yet'])!==0){S.flags.skippedSleep=(S.flags.skippedSleep||0)+1;return}
+   S.slept++;S.flags.choseSleep=true;await endNight('sleep')}
+  // --- fridge (EVENT_FridgeDoor's origin is the hinge, so it just rotates about Y; FridgeLight is where the glow comes from)
+  async function fridge(){const D=WW.getObjectByName('EVENT_FridgeDoor'),FLt=WW.getObjectByName('FridgeLight'),AR=RM.apartment,F=window.FRIDGE;
+   const hb=box('EVENT_FridgeDoor'),glow={p:V(0,0,0),c:new T.Color(.7,.9,1),i:F.i};if(FLt)FLt.getWorldPosition(glow.p);else glow.p.set((hb.min.x+hb.max.x)/2,(hb.min.y+hb.max.y)/2,hb.min.z-1);
+   const ease=u=>u*u*(3-2*u),tween=(a,b,ms)=>new Promise(res=>{const t0=performance.now();(function f(n){const u=Math.min(1,(n-t0)/ms);D.rotation.y=a+(b-a)*ease(u);if(u<1)requestAnimationFrame(f);else res()})(t0)});
+   try{const cx=(hb.min.x+hb.max.x)/2,cy=hb.min.y+2.3,cz=hb.max.z;camTo([cx+F.cam[0],cy+F.cam[1],cz+F.cam[2]],[cx+.2,cy+.1,cz-.6]);
+    await tween(0,F.ang,F.ms);lightOn(AR,glow);await say(F.lines);lightOff(AR,glow);await tween(F.ang,0,F.ms*.8)}
+   finally{lightOff(AR,glow);EC.on=0;D.rotation.y=0}}
+  window.FRIDGE={cam:[-4,.6,4.6],ang:1.75,i:.55,ms:550,lines:['Okay. Hot sauce, one lonely beer, and a milk carton I am choosing not to shake.','Takeout, more takeout, and a pickle jar that is mostly brine. Classic.']};
+  // ----------------------- THE TABLE (placeholder text: replace with your own) -----------------------
+  const EVENTS=window.EVENTS={
+   EVENT_AnsweringMachine:{label:'PLAY MESSAGES',text:S=>MSG[S.day]||MSG.default},
+   EVENT_Mail:{label:'CHECK MAIL',text:['Bills, a coupon for a pizza place I already hate, and a magazine I never subscribed to.']},
+   EVENT_Pizzabox:{label:'PIZZA BOX',text:['One cold slice, mostly crust. Breakfast of champions.']},
+   EVENT_Bookshelf:{label:'BOOKSHELF',text:['Half of these I have actually read. The other half look great.']},
+   EVENT_CassetteTape:{label:'CASSETTE',text:['A mixtape with no label. I should find out what is on it.']},
+   EVENT_GameBlok:{label:'GAME BLOK',text:['The Game Blok. Still warm from the last time I said just one more round.']},
+   EVENT_VHS:{label:'VHS TAPE',text:['Rewind. Be kind. I never do.']},
+   EVENT_LaundryBasket:{label:'LAUNDRY',text:['If I fold it, it is a chore. If I leave it, it is a lifestyle.']},
+   EVENT_Remote:{label:'WATCH TV',run:watchTV},EVENT_TV:{label:'WATCH TV',run:watchTV},
+   EVENT_Mirror:{label:'MIRROR',run:mirror},
+   EVENT_Bed:{label:'BED',run:bed},
+   EVENT_FridgeDoor:{label:'CHECK FRIDGE',run:fridge}};
+  // ----------------------- wiring: each entry becomes an act in the room its object lives in -----------------------
+  const roomOf=o=>{for(let p=o;p&&p!==WW;p=p.parent)if(p.name&&p.name.startsWith('INT_'))return Object.keys(RM).find(k=>MAPS[k].inworld===p.name);return null};
+  let running=0;const wired=[];
+  for(const[name,e]of Object.entries(EVENTS)){const o=WW.getObjectByName(name);if(!o){console.warn('[events] no object named',name);continue}
+   const rid=roomOf(o),R=rid&&RM[rid];if(!R){console.warn('[events]',name,'is not inside a room that exists');continue}
+   const bx=box(name),c=bx.getCenter(V(0,0,0));
+   (R.acts=R.acts||[]).push({x:c.x,z:c.z,y:R.gy,box:{x0:bx.min.x,x1:bx.max.x,z0:bx.min.z,z1:bx.max.z},label:e.label,
+    run:async()=>{if(running)return;running=1;scripted=1;try{if(e.run)await e.run();else await say(typeof e.text==='function'?e.text(S):e.text)}finally{scripted=0;running=0}}});wired.push(name.replace('EVENT_',''))}
+  // --- patio: slide the left door open, walk out, sit in the lawn chair, come back
+  {const R=RM.apartment,I=WW.getObjectByName('INT_Apt');let door=null;if(I)I.traverse(o=>{if(o.isMesh&&o.userData.mn==='patiodoors')door=o});
+   const PATIO={slide:2.95 /* how far the pane travels */, seat:[15.8,143.6] /* where she sits: x,z */, face:-.98 /* which way she faces */};
+   if(R&&door){const at=door.geometry.attributes.position,home=[],left=[];door.updateWorldMatrix(true,false);
+    for(let i=0;i<at.count;i++){home.push(V(0,0,0).fromBufferAttribute(at,i));left.push(door.localToWorld(home[i].clone()).x<13.7)}
+    const slide=(a,b)=>tween(700,u=>{const k=a+(b-a)*eu(u);for(let i=0;i<at.count;i++)if(left[i]){const w=door.localToWorld(home[i].clone());w.x+=PATIO.slide*k;w.z+=.05*Math.min(1,k*8);door.worldToLocal(w);at.setXYZ(i,w.x,w.y,w.z)}at.needsUpdate=true;door.geometry.computeBoundingBox();door.geometry.computeBoundingSphere()});
+    let open=0,busyP=0;
+    const toggle=async()=>{if(busyP)return;if(open&&P.x<14&&Math.abs(P.z-140.1)<1.3){toast('Not while I am in the doorway.');return}busyP=1;try{await slide(open,1-open);open=1-open}finally{busyP=0}};
+    const sit=async()=>{if(busyP)return;busyP=1;scripted=1;const p0=P.clone(),h0=hd,y=R.gy,[sx,sz]=PATIO.seat;
+     try{await fd(1);spd=0;P.set(sx,P.y,sz);hd=PATIO.face;PS.name='sit';PS.tgt=1;PS.k=1;camTo([10.2,y+4.2,145.4],[sx,y+1.8,sz]);await fd(0);
+      await say(['The city hums. It is nice out here.','Five more minutes.']);
+      await fd(1);PS.tgt=0;PS.k=0;EC.on=0;P.copy(p0);hd=h0;await fd(0)}
+     finally{scripted=0;busyP=0}};
+    (R.acts=R.acts||[]).push({x:12.2,z:140.1,y:R.gy,box:{x0:10.7,x1:16.9,z0:139.6,z1:140.6},get label(){return open?'CLOSE DOOR':'OPEN DOOR'},run:toggle},
+     {x:15.8,z:143.3,y:R.gy,box:{x0:14.25,x1:17.36,z0:142.46,z1:144.18},label:'SIT',run:sit})}
+   else console.warn('[patio] PatioDoors not found')}
+  // --- the sneakers on the powerline: she stops, tilts her head up at them, camera gets both in shot (once per game day)
+  {const E=WW.getObjectByName('EVENT_HangingShoes'),SH=WW.getObjectByName('HangingShoes');
+   const SHOE={near:17 /* how far down the street she notices them */, back:9 /* camera distance behind her */, low:2.5 /* camera height */, lookY:8 /* camera aim height: raise to show more sky */, tilt:.4 /* head tilt up */};
+   if(E&&SH){const at=E.getWorldPosition(V(0,0,0)),sh=new T.Box3().setFromObject(SH).getCenter(V(0,0,0));let seen=0;
+    setInterval(async()=>{if(cur!=='town'||skate/*walkers only: a little easter egg*/||seen===S.day||busy||scripted||Dlg.open||AP.on||P.y>GY+3)return;
+     const dx=P.x-sh.x;if(Math.abs(dx)>SHOE.near||Math.abs(dx)<9||Math.abs(P.z-at.z)>9||Math.sin(hd)*dx>=0)return; // the street runs along x; only while she is heading toward them
+     seen=S.day;scripted=1;const was=skate,side=Math.sign(dx),h=Math.atan2(sh.x-P.x,sh.z-P.z);
+     try{skate=false;spd=0;hd=h;
+      camTo([P.x+side*SHOE.back,GY+SHOE.low,P.z+1.5],[(P.x+sh.x)/2,GY+SHOE.lookY,(P.z+sh.z)/2]);
+      await sleep(500);POSES.shoes={HD:[SHOE.tilt,0,.16]};PS.name='shoes';PS.tgt=1;await sleep(900);
+      await say(['...Sneakers. Way up there.','How did somebody even do that?']);}
+     finally{PS.tgt=0;EC.on=0;skate=was;scripted=0}},100)}
+   else console.warn('[shoes] EVENT_HangingShoes or HangingShoes not found')}
+  // --- music leaking out of the bar: muffled mix on the street (louder as she nears the door), clear mix inside. Both loop in sync.
+  {const BARSONG={far:45 /* first audible */, near:5 /* loudest */, street:.8, inside:.7, open:.35 /* seconds to "open up" through the door */};
+   let ac=null;const start=async()=>{if(ac)return;ac=new AudioContext();
+    const load=async n=>{const r=await fetch('assets/audio/'+n+'.mp3');if(!r.ok)throw new Error(n+' '+r.status);return ac.decodeAudioData(await r.arrayBuffer())};
+    const bufs=await Promise.all([load('bar-muffled'),load('bar-clear')]),t=ac.currentTime+.1;
+    const G=bufs.map(buf=>{const n=ac.createBufferSource(),g=ac.createGain();n.buffer=buf;n.loop=true;g.gain.value=0;n.connect(g).connect(ac.destination);n.start(t);return g});
+    setInterval(()=>{if(ac.state==='suspended')ac.resume();let m=0,c=0;
+     if(cur==='bar')c=BARSONG.inside;
+     else if(cur==='town'){let d=1e9;for(const o of doors)if(o.key.startsWith('bar'))d=Math.min(d,Math.hypot(P.x-o.x,P.z-o.z));
+      const k=cl((BARSONG.far-d)/(BARSONG.far-BARSONG.near),0,1);m=k*k*BARSONG.street}
+     G[0].gain.setTargetAtTime(m,ac.currentTime,BARSONG.open);G[1].gain.setTargetAtTime(c,ac.currentTime,BARSONG.open)},100)};
+   addEventListener('keydown',start);addEventListener('pointerdown',start)}
+  console.log('[events] ready:',wired.join(', '))}
+ /* ===== MIRROR REFLECTION (the PS1 trick: a flipped copy of the character, drawn where the glass is) =====
+    A clone of Aika is flipped across the mirror's plane and drawn from the real camera into a small buffer. The glass samples that buffer by screen position, so the reflection is clipped to the oval and hidden by anything standing in front of the mirror.
+    Only runs while Aika is in the apartment and near the mirror. MIRRORFX.on=false turns it off. */
+ {const WW=window.__WORLD,mo=WW.getObjectByName('EVENT_Mirror');let gm=null;if(mo)mo.traverse(o=>{if(o.isMesh&&o.userData.mn==='mirror')gm=o});
+  if(gm&&RM.apartment){WW.updateMatrixWorld(true);gm.updateWorldMatrix(true,false);
+   const g=gm.geometry,ps=g.attributes.position,ix=g.index,nt=ix?ix.count/3|0:ps.count/3|0,vv=i=>V(0,0,0).fromBufferAttribute(ps,i).applyMatrix4(gm.matrixWorld),n=V(0,0,0),c=V(0,0,0);let n0=null,wsum=0;
+   for(let i=0;i<nt;i++){const id=k=>ix?ix.getX(i*3+k):i*3+k,a=vv(id(0)),b=vv(id(1)),d=vv(id(2)),cr=b.clone().sub(a).cross(d.clone().sub(a)),ar=cr.length()/2;if(!ar)continue;cr.normalize();if(!n0)n0=cr.clone();if(cr.dot(n0)<0)cr.negate();n.addScaledVector(cr,ar);c.addScaledVector(a.add(b).add(d),ar/3);wsum+=ar}
+   c.divideScalar(wsum);n.normalize();const rb=RM.apartment.b;if(n.dot(V((rb.x0+rb.x1)/2-c.x,0,(rb.z0+rb.z1)/2-c.z))<0)n.negate(); // the normal points into the room
+   const rs=new T.Scene(),clone=pl.clone(true),pairs=[];rs.add(clone);clone.matrixAutoUpdate=false;(function z(x,y){pairs.push([x,y]);x.children.forEach((k,i)=>{if(y.children[i])z(k,y.children[i])})})(pl,clone);
+   const cn=n.dot(c),R=new T.Matrix4().set(1-2*n.x*n.x,-2*n.x*n.y,-2*n.x*n.z,2*cn*n.x,-2*n.y*n.x,1-2*n.y*n.y,-2*n.y*n.z,2*cn*n.y,-2*n.z*n.x,-2*n.z*n.y,1-2*n.z*n.z,2*cn*n.z,0,0,0,1);
+   const R3=new T.Matrix3().setFromMatrix4(R),lights=[];sc.traverse(o=>{if(o.isLight&&!o.isRectAreaLight){const k=o.clone();rs.add(k);lights.push([o,k])}}); /* Aika is lit by the scene's real lights, so the reflection scene gets copies (kept in sync, with the light direction mirrored too) */
+   const mrt=new T.WebGLRenderTarget(320,240,{minFilter:T.NearestFilter,magFilter:T.NearestFilter}),size=new T.Vector2(),cc=new T.Color(),base=gm.material.uniforms&&gm.material.uniforms.uCol?gm.material.uniforms.uCol.value.clone():new T.Color(.6,.75,.85);
+   const glass=new T.ShaderMaterial({uniforms:{uRes:U.uRes,uSnap:{value:1},tR:{value:mrt.texture},uSize:{value:new T.Vector2(1,1)},uN:{value:n},uC:{value:c},uBase:{value:new T.Vector3(base.r,base.g,base.b)},uOn:{value:0}},side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-6,vertexShader:VS,
+    fragmentShader:`varying vec3 vW;uniform sampler2D tR;uniform vec2 uSize;uniform vec3 uN,uC,uBase;uniform float uOn;void main(){vec4 r=texture2D(tR,gl_FragCoord.xy/uSize);float fr=step(0.,dot(cameraPosition-uC,uN));vec3 b=uBase*(.82+.18*smoothstep(-1.,1.,(vW.y-uC.y)/2.5)),col=b;if(fr>.5&&uOn>.5)col=mix(b,r.rgb*.95+vec3(.02,.04,.07),r.a);gl_FragColor=vec4(col,1.);}`});
+   gm.material=glass;
+   window.MIRRORFX={on:true,n,c,glass,mrt,pre(){const near=this.on&&cur==='apartment'&&Math.hypot(P.x-c.x,P.z-c.z)<18&&n.dot(V(P.x-c.x,0,P.z-c.z))>.2;glass.uniforms.uOn.value=near?1:0;if(!near)return;
+     rd.getSize(size);if(mrt.width!==size.x||mrt.height!==size.y)mrt.setSize(size.x,size.y);glass.uniforms.uSize.value.copy(size);
+     for(const[a,b]of pairs){b.position.copy(a.position);b.quaternion.copy(a.quaternion);b.scale.copy(a.scale);b.visible=a.visible}
+     for(const[a,b]of lights){b.color.copy(a.color);b.intensity=a.intensity;if(a.groundColor)b.groundColor.copy(a.groundColor);if(a.isDirectionalLight)b.position.copy(a.position).applyMatrix3(R3);else if(a.isPointLight||a.isSpotLight)b.position.copy(a.position).applyMatrix4(R);else b.position.copy(a.position)}
+     pl.updateMatrixWorld(true);clone.matrix.copy(R).multiply(pl.matrixWorld);clone.matrixWorldNeedsUpdate=true;
+     const pt=rd.getRenderTarget(),ca=rd.getClearAlpha();rd.getClearColor(cc);rd.setRenderTarget(mrt);rd.setClearColor(0x000000,0);rd.clear();rd.render(rs,cam);rd.setRenderTarget(pt);rd.setClearColor(cc,ca)}};
+   console.log('[mirror] reflection ready, plane normal',n.toArray().map(v=>+v.toFixed(2)).join(','))}}
+ // fixed room camera: the one that has Aika nearest its centre of view (with a little hysteresis so it doesn't flicker)
+ // dev: first-person test cam for interiors (C or the 1ST P button): Aika hidden, smaller collision radius, drag the mouse to look
+ let FP=false,pit=0,drag=0;const fpOn=()=>FP&&cur!=='town';
+ // dev: 3rd person fade test (G or the FADE button): the camera stays back and whatever hides Aika goes see-through
+ let FADE=false,faded=[];const fadeOn=()=>FADE&&cur!=='town';
+ const fadeToggle=()=>{if(Dlg.open)return;FADE=!FADE;FP=false;first=true;toast('dev: 3rd person fade '+(FADE?(cur==='town'?'ON (kicks in indoors)':'ON'):'OFF'))};
+ addEventListener('keydown',e=>{if(e.code==='KeyG'&&!e.repeat)fadeToggle()});$('fd').onclick=fadeToggle;
+ const fpToggle=()=>{if(Dlg.open)return;FP=!FP;FADE=false;pit=0;first=true;toast('dev: first person '+(FP?(cur==='town'?'ON (kicks in indoors)':'ON'):'OFF'))};
+ addEventListener('keydown',e=>{if(e.code==='KeyC'&&!e.repeat)fpToggle()});$('cm').onclick=fpToggle;
+ for(const id of['fd','cm']){const b=$(id);if(b)b.addEventListener('click',()=>b.blur())} // drop focus, so Space/Enter in dialogue can't press the button again
+ rd.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')drag=1});addEventListener('pointerup',()=>drag=0);
+ addEventListener('pointermove',e=>{if(!drag||!fpOn()||Dlg.open||scripted)return;hd-=e.movementX*.005;pit=cl(pit-e.movementY*.004,-1.2,1.2)});
+ const setLights=L=>{for(let i=0;i<12;i++){const l=L[i];U.uL.value[i].set(l?l.p.x:0,l?l.p.y:0,l?l.p.z:0,l?l.i:0);U.uC.value[i].set(l?l.c.r:0,l?l.c.g:0,l?l.c.b:0)}};
+ const fade=v=>new Promise(r=>{$('fade').style.opacity=v;setTimeout(r,380)});
+ // camera follow distance (was 11 in town; rooms use MAPS cd * CAM_ROOM)
+ const CAM_TOWN=8.5,CAM_ROOM=.75,CAM_LIFT=1; // CAM_LIFT: extra follow-camera height, everywhere
+ let lastDoor=null,busy=0,cur='town',CD=CAM_TOWN,MB={x0:X0+1,x1:X1-1,z0:Z0+1,z1:Z1-1},sup2=0,townBr=4;const TB=MB,tonight={},townL=lights.slice(0,12);setLights(townL);
+ // walk-in zones (no door): the skate park
+ const zones=[];root.children.forEach(o=>{if(o.name.toLowerCase()==='skatepark'){const b=new T.Box3().setFromObject(o);b.expandByScalar(-2);zones.push({b,say:[`The skate park's closed for the night. Technically.`,`Nobody's ever stopped us from going in, though.`],sup:0})}});
+ const inZ=(z,m)=>P.x>z.b.min.x-m&&P.x<z.b.max.x+m&&P.z>z.b.min.z-m&&P.z<z.b.max.z+m;
+ async function handle(d){lastDoor=d;const c=d.c;
+  if(c.closed){note(c.closed);return}
+  if(c.group&&tonight[c.group]&&tonight[c.group]!==d.key){note(c.blocked);return}
+  if(await Dlg.choice(c.q,['Go inside','Leave'])===0){if(c.group)tonight[c.group]=d.key;await approach(d.x+d.nx*1.2,d.z+d.nz*1.2);if(c.after)await note(c.after);go(c.map,d,c.arrive)}}
+ async function usePortal(p){if(p.ask){if(await Dlg.choice(p.ask,['Yes','Stay'])!==0)return;await approach(p.x,p.z,.9)}go(p.to,lastDoor,p.arrive)}
+ async function go(id,d,arrive){if(id!=='town'&&!(await room(id))){toast("This door won't open yet.");return}let arr=null;busy=1;if(id!=='town'){indoors=true;skate=false;$('sk').style.display='none'}await fade(1);{const pr=RM[cur];if(cur!=='town'&&pr&&pr.on)pr.on(false)}R=(id==='town'?1.2:.8)*sizeK;
+  if(id==='town'){indoors=false;$('sk').style.display='';setLights(townL);setBr(townBr);U.uExp.value=1;U.uSh.value=0;MB=TB;CD=CAM_TOWN;fix.scale.setScalar(FSH*sizeK);cur='town';rp.visible=true;P.set(d.x+d.nx*1.5,GY+.5,d.z+d.nz*1.5);hd=Math.atan2(d.nx,d.nz);d.sup=1}
+  else{const r=await room(id);if(r.on)r.on(true);R=.8*(r.aika||1)*sizeK;if(cur==='town')townBr=U.uBr.value;setLights(r.lights);setBr(r.light);U.uExp.value=r.exp===undefined?1:r.exp;U.uSh.value=r.exp===undefined?0:1;MB=r.b;CD=(r.cd||7)*CAM_ROOM;fix.scale.setScalar(FSH*(r.aika||1)*sizeK);cur=id;rp.visible=false;
+   if(r.elev){r.elev.t=r.elev.target=0;r.elev.dy=0;applyElev(r.elev)}arr=(r.onArrive&&r.onArrive[arrive])||null;const q=(r.spawns&&r.spawns[arrive])||r.portals.find(z=>z.id===arrive)||r.portals[0];P.set(q.sx,(q.y===undefined?GY:q.y)+.5,q.sz);hd=q.hd;r.portals.forEach(z=>z.sup=Math.hypot(q.sx-z.x,q.sz-z.z)<3.2?1:0)}
+  spd=0;vy=0;first=true;if(arr)arr();else stepIn(2.2);await fade(0);busy=0}
+ function doorAnim(){if(cur==='town')return;const r=RM[cur];if(r&&r.doors)for(const d of r.doors)d.o.visible=cur==='apartment'/*apartment doors stay shut*/||d.keep||Math.hypot(P.x-d.x,P.z-d.z)>5.2}
+ function trig(){if(Dlg.open||busy||AP.on||scripted)return;
+  if(cur==='town'){
+   for(const d of doors){const q=Math.hypot(P.x-d.x,P.z-d.z);if(!ACTIVATE&&q<3.2&&!d.sup){d.sup=1;handle(d);return}if(q>7)d.sup=0}
+   for(const z of zones){if(inZ(z,0)&&!z.sup){z.sup=1;note(z.say);return}if(!inZ(z,8))z.sup=0}}
+  else{const r=RM[cur];for(const p of r.portals){const q=Math.hypot(P.x-p.x,P.z-p.z),dy=Math.abs(P.y-(p.y===undefined?GY:p.y));if(q<2.1&&dy<4&&!p.sup&&!(ACTIVATE&&p.ask)){p.sup=1;usePortal(p);return}if(q>3.2||dy>=4)p.sup=0}}}
+ window.AIKA={Dlg,go,doors,DOORS,MAPS,tonight,room,newNight(){for(const k in tonight)delete tonight[k]}};
+ let shake=0;
+ let hd=0,spd=0,vy=0,tm=0,first=true,last=performance.now(),ctlCam=null;
+ // wall(): nearest wall in a direction (3 rays x 2 heights). Returns perpendicular distance + horizontal surface normal facing us
+ let R=1.2;
+
+ // ===== interaction: prompts open on E / the ACT button while inside a hitbox (set ACTIVATE=false for the old auto-open behaviour)
+ const ACTIVATE=true,ACT_R=4,ACT_RP=2.8;let ghost=false;
+ // places Aika can hop a fence: x,z = ring + prompt, to = where she lands (east side: road -> half-pipe ramp, and back)
+ const HOPS=[];
+ MK.hops.forEach(h=>{const S=WM.getObjectByName('LOC_SkatePark');if(!S)return;const b=new T.Box3().setFromObject(S),e=[[h.p.x-b.min.x,-1,0],[b.max.x-h.p.x,1,0],[h.p.z-b.min.z,0,-1],[b.max.z-h.p.z,0,1]].sort((a,c)=>a[0]-c[0])[0],nx=e[1],nz=e[2]; // nx,nz = which way is "outside" the fence
+  const ask='Hop the fence?';HOPS.push({x:h.p.x+nx*3,z:h.p.z+nz*3,to:[h.p.x-nx*5,h.p.z-nz*5],ask},{x:h.p.x-nx*3,z:h.p.z-nz*3,to:[h.p.x+nx*5,h.p.z+nz*5],ask})});
+ HOPS.forEach(h=>ring(h.x,h.z,0x33ffe0)); // same ring as the doors
+ const note=async s=>{for(const l of(Array.isArray(s)?s:[s])){const ms=1500+l.length*45;toast(l,ms);await new Promise(r=>setTimeout(r,ms+150))}};
+ let actLatch=null,actLatchT=0; // keeps the prompt armed for a moment after she rolls past
+ function actTarget(){if(Dlg.open||busy||AP.on||scripted||!ACTIVATE)return null;const a=actFind(),now=performance.now();if(a){a.cur=cur;actLatch=a;actLatchT=now;return a}return actLatch&&actLatch.cur===cur&&now-actLatchT<800?actLatch:null}
+ function actFind(){
+  if(cur==='town'){let b=null,bd=ACT_R+Math.min(10,Math.abs(spd)*.45);
+   for(const d of doors){const q=Math.hypot(P.x-d.x,P.z-d.z);if(q<bd){bd=q;b={k:'door',o:d,label:d.c.closed?'LOOK':'ENTER'}}}
+   for(const h of HOPS){const q=Math.hypot(P.x-h.x,P.z-h.z);if(q<bd&&Math.abs(P.y-GY)<3){bd=q;b={k:'hop',o:h,label:'HOP'}}}return b}
+  const r=RM[cur];let b=null,bd=ACT_RP;for(const p of r.portals){if(!p.ask)continue;const q=Math.hypot(P.x-p.x,P.z-p.z),dy=Math.abs(P.y-(p.y===undefined?GY:p.y));if(dy<4&&q<bd){bd=q;b={k:'portal',o:p,label:'EXIT'}}}for(const a of(r.acts||[])){if(a.y!==undefined&&Math.abs(P.y-a.y)>3)continue;const q=a.box?Math.hypot(Math.max(a.box.x0-P.x,0,P.x-a.box.x1),Math.max(a.box.z0-P.z,0,P.z-a.box.z1)):Math.hypot(P.x-a.x,P.z-a.z);if(q<bd){bd=q;b={k:'act',o:a,label:a.label}}}return b}
+ function updAct(){const a=actTarget(),b=$('act');if(a){const l='\u25b6 '+a.label;if(b.textContent!==l)b.textContent=l;if(b.style.display!=='block')b.style.display='block'}else if(b.style.display!=='none')b.style.display='none'}
+ function act(){const a=actTarget();if(!a)return;actLatch=null;if(a.k==='door')handle(a.o);else if(a.k==='portal')usePortal(a.o);else if(a.k==='act')a.o.run();else hop(a.o)}
+ // ===== fence climb: reach (like the mirror stretch) -> two pulls -> mantle -> swing legs over -> drop -> soft landing
+ const CLIMB={top:GY+7.9, /* top of the fence */ hang:3.1, /* how far her feet hang below the top */ gap:.8, /* distance from the fence while climbing */ speed:1 /* bigger = faster */};
+ async function hop(h){if(await Dlg.choice(h.ask,['Climb it','Nope'])!==0)return;
+  const sx=P.x,sz=P.z,sy=P.y,[tx,tz]=h.to,L=Math.hypot(tx-h.x,tz-h.z),nx=(tx-h.x)/L,nz=(tz-h.z)/L,fx=h.x+nx*3,fz=h.z+nz*3; // fence sits 3 units past the ring
+  rc.set(V(tx,CLIMB.top,tz),dn);rc.far=40;const g=rc.intersectObjects(ground)[0],ly=g?g.point.y:sy;
+  const ax=fx-nx*CLIMB.gap,az=fz-nz*CLIMB.gap,bx=fx+nx*CLIMB.gap,bz=fz+nz*CLIMB.gap,T=CLIMB.top;
+  busy=1;skate=false;ghost=true;spd=0;hd=Math.atan2(nx,nz);
+  const q=POSES.climb={AR:[0,0,0],AL:[0,0,0],BR:[0,0,0],BL:[0,0,0],CH:[0,0,0],HD:[0,0,0],dy:0};PS.name='climb';PS.k=PS.tgt=1;
+  const C=window.CLIMBPOS={x:sx,y:sy,z:sz},mix=(a,b,u)=>a+(b-a)*u,
+   step=(ms,to,fn)=>{const x0=C.x,y0=C.y,z0=C.z,p0={};for(const k in to.pose)p0[k]=q[k][0];const r0=q.CH[2],d0=q.dy;
+    return tween(ms/CLIMB.speed,u=>{const e=eu(u);C.x=mix(x0,to.x??x0,e);C.z=mix(z0,to.z??z0,e);C.y=mix(y0,to.y??y0,to.fall?u*u:e);
+     for(const k in to.pose)q[k][0]=mix(p0[k],to.pose[k],e);q.CH[2]=mix(r0,to.roll||0,e);q.dy=mix(d0,to.dy||0,e);if(fn)fn(u)})};
+  try{
+   await step(250,{x:ax,z:az,pose:{}});
+   await step(300,{pose:{AR:2.9,AL:2.9,HD:-.35},dy:.3}); // big stretch up
+   const H=T-CLIMB.hang;
+   await step(380,{y:mix(sy,H,.5),pose:{AR:2.1,AL:3,BR:-1,BL:.3,CH:.15}}); // pull, right foot up
+   await step(380,{y:H,pose:{AR:3,AL:2.1,BR:.3,BL:-1,CH:.15}}); // pull, left foot up
+   await step(350,{y:T-1.1,pose:{AR:.7,AL:.7,BR:.4,BL:.4,CH:.55,HD:-.2}}); // push up onto the top
+   await step(300,{x:fx,z:fz,y:T+.1,roll:.35,pose:{BR:-1.5,BL:.3,CH:.4}}); // one leg over
+   await step(300,{x:bx,z:bz,roll:.15,pose:{AR:.4,AL:1.2,BR:-.9,BL:-1.4,CH:.1,HD:0}}); // then the other
+   await step(420,{x:tx,z:tz,y:ly,fall:1,pose:{AR:-2.2,AL:-2.2,BR:-.3,BL:-.3,CH:0}});
+   await step(130,{dy:-.9,pose:{AR:-.6,AL:-.6,CH:.4}}); // land and crouch
+   await step(220,{pose:{AR:0,AL:0,BR:0,BL:0,CH:0}});
+  }finally{window.CLIMBPOS=null;PS.tgt=0;ghost=false;busy=0}}
+ $('act').onclick=act;
+
+ // ===== elevator (lives inside the lobby GLB): doors are two planes that shrink horizontally toward their outer edges
+ let scripted=0,rumble=0;const sleep=ms=>new Promise(r=>setTimeout(r,ms)),eu=u=>u*u*(3-2*u),
+  tween=(ms,fn)=>new Promise(res=>{const t0=performance.now(),f=()=>{const u=Math.min(1,(performance.now()-t0)/ms);fn(u);u<1?requestAnimationFrame(f):res()};f()});
+ function applyElev(e){if(e.fn){e.fn(1-.96*eu(e.t),e.dy,e.t<.2);return}const s=1-.96*eu(e.t);for(const d of[e.L,e.R]){d.o.scale.z=s;d.o.position.z=d.O-s*d.edge;d.o.position.y=d.y0+e.dy}e.box.position.y=e.y0+e.dy;
+  const closed=e.t<.2;if(closed&&!e.inColl){coll.push(e.L.o,e.R.o);e.inColl=1}else if(!closed&&e.inColl){for(const o of[e.L.o,e.R.o]){const i=coll.indexOf(o);if(i>=0)coll.splice(i,1)}e.inColl=0}}
+ function elevTick(dt){const r=RM[cur],e=r&&r.elev;if(!e||e.t===e.target)return;const k=dt/.6;e.t=e.target>e.t?Math.min(e.target,e.t+k):Math.max(e.target,e.t-k);applyElev(e)}
+ const elevDoors=open=>{const e=RM.aptlobby.elev;e.target=open?1:0;return new Promise(res=>{const f=()=>{Math.abs(e.t-e.target)<.001?res():requestAnimationFrame(f)};f()})};
+ // placeholder muzak + ding (synth, quiet) - set ELEV_AUDIO=false to silence, or swap in real files later
+ const ELEV_AUDIO=true;function muzak(sec){if(!ELEV_AUDIO)return;try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;const ac=muzak.ac||(muzak.ac=new AC());if(ac.state==='suspended')ac.resume();const n=[261.6,329.6,392,523.3,392,329.6,293.7,349.2,440,587.3,440,349.2],t0=ac.currentTime+.05;
+  for(let i=0;i<Math.floor(sec*3.3);i++){const o=ac.createOscillator(),g=ac.createGain(),t=t0+i*.3;o.type='triangle';o.frequency.value=n[i%n.length];o.connect(g);g.connect(ac.destination);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.045,t+.02);g.gain.exponentialRampToValueAtTime(.0008,t+.28);o.start(t);o.stop(t+.3)}}catch(e){}}
+ function ding(){if(!ELEV_AUDIO)return;try{const ac=muzak.ac;if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+.01;o.type='sine';o.frequency.value=1318;o.connect(g);g.connect(ac.destination);g.gain.setValueAtTime(.07,t);g.gain.exponentialRampToValueAtTime(.0006,t+.9);o.start(t);o.stop(t+.95)}catch(e){}}
+ async function rideCore(ms,chime=true){const e=RM.aptlobby.elev;rumble=.1;muzak(ms/1000);await sleep(ms);rumble=0;shake=.7;await tween(900,u=>{e.dy=Math.sin(u*Math.PI*3)*(1-u)*.45;applyElev(e)});e.dy=0;applyElev(e);if(chime)ding()}
+ async function rideUp(){const e=RM.aptlobby.elev;if(scripted||busy)return;scripted=1;
+  try{await elevDoors(true);await apGo(e.inX,e.inZ,{r:.5,thr:.6,timeout:5});
+   const h0=hd,d=Math.atan2(Math.sin(Math.PI/2-h0),Math.cos(Math.PI/2-h0));await tween(350,u=>{hd=h0+d*eu(u)}); // turn to face the doors
+   await elevDoors(false);await sleep(250);await rideCore(2600,false);await sleep(150);go('apartment',lastDoor,'elevator')} // doors shut -> rumble -> fade (go) -> arrive above the lift, with the chime on arrival
+  finally{scripted=0}}
+ async function elevatorArrive(){const e=RM.aptlobby.elev;scripted=1;
+  try{await sleep(900);await rideCore(2200);await elevDoors(true);await sleep(250);await apGo(e.outX,e.outZ,{r:.7,thr:.6,timeout:5})}
+  finally{scripted=0}}
+
+ // ===== autopilot: briefly takes over throttle + heading. One system for: entry/exit steps, walking back to a door after "Yes",
+ // and turning Aika around at invisible walls / the on-ramp. apGo(x,z,{r,thr,timeout}) resolves true on arrival, false on timeout.
+ const AP={on:false,lean:0,x:0,z:0,r:1,thr:1,t0:0,to:6,res:null};
+ const apEnd=ok=>{AP.on=false;const r=AP.res;AP.res=null;if(r)r(ok)};
+ const apGo=(x,z,o={})=>{if(AP.on)apEnd(false);return new Promise(res=>{Object.assign(AP,{on:true,x,z,r:o.r||1,thr:o.thr||1,to:o.timeout||6,t0:tm,lean:0,res,best:1e9,tb:tm,px:P.x,pz:P.z,ts:tm})})};
+ const apStep=dt=>{const dx=AP.x-P.x,dz=AP.z-P.z,dist=Math.hypot(dx,dz);
+  if(dist<AP.r||tm-AP.t0>AP.to){apEnd(dist<AP.r);return null}
+  if(tm-AP.t0>1.2&&tm-AP.ts>.7){if(Math.hypot(P.x-AP.px,P.z-AP.pz)<.5){apEnd(false);return null}AP.px=P.x;AP.pz=P.z;AP.ts=tm}
+  if(dist<AP.best-.15){AP.best=dist;AP.tb=tm}else if(tm-AP.tb>(skate?2.6:1.3)){apEnd(false);return null} // blocked / no progress: give up
+  let e=Math.atan2(dx,dz)-hd;e=Math.atan2(Math.sin(e),Math.cos(e));
+  const rate=skate?2.6:4,turning=Math.abs(e)>1;hd+=cl(e,-rate*dt,rate*dt);AP.lean=cl(e*1.5,-1,1);
+  const vmax=skate?(turning?7:Math.max(4,dist*1.2)):7*AP.thr;if(spd>vmax)spd+=(vmax-spd)*(1-Math.exp(-5*dt));
+  return turning?0:(skate?cl(dist/8,.3,1):AP.thr)};
+ const pathBlocked=(x,z)=>{const dx=x-P.x,dz=z-P.z,L=Math.hypot(dx,dz);if(L<.5)return false;const ux=dx/L,uz=dz/L;let n=0;
+  for(const o of[-.9,0,.9]){rc.set(V(P.x-uz*o,P.y+1.2,P.z+ux*o),V(ux,0,uz));rc.far=L;if(rc.intersectObjects(coll).some(h=>Math.abs(h.face.normal.clone().transformDirection(h.object.matrixWorld).y)<.5))n++}return n>=2};
+ const approach=(x,z,r=1.1)=>(Math.abs(spd)>2&&Math.hypot(P.x-x,P.z-z)>r+1.2&&!pathBlocked(x,z))?apGo(x,z,{r,timeout:12}):Promise.resolve(true);
+ const stepIn=n=>apGo(P.x+Math.sin(hd)*n,P.z+Math.cos(hd)*n,{r:.35,thr:.6,timeout:1.8});
+ // the on-ramp: okAt() refuses street surfaces more than 3 above ground; this says whether that was the reason
+ const whyBlock=(x,z)=>{rc.set(V(x,P.y+3,z),dn);rc.far=20;let h=rc.intersectObjects(ground)[0];
+  if(h&&h.object===streets&&h.point.y>GY+3)return'ramp';
+  if(!h){rc.set(V(x,P.y+80,z),dn);rc.far=200;h=rc.intersectObjects(ground)[0];if(h&&h.object===streets&&h.point.y>GY+3)return'ramp'}return''};
+ // ramp side edge: standing on/over the skatepark and the next spot drops away sharply (or has no ground)
+ const parkEdge=(x,z)=>{const g=(px,pz)=>{rc.set(V(px,P.y+3,pz),dn);rc.far=60;return rc.intersectObjects(ground)[0]};const a=g(P.x,P.z);if(!a||!a.object.userData.bowl)return false;const b=g(x,z);return !b||a.point.y-b.point.y>4};
+ let coolT=0;
+ function bounce(key,nx,nz){const W=WARN[key];if(!W||AP.on||busy||tm<coolT||(W.skateOnly&&!skate))return;
+  coolT=tm+3;toast(W.say);if(W.stay)return; // stay: just the line, no auto turn-around
+  let D=skate?16:5,x,z;
+  for(let k=0;k<4;k++){x=P.x+nx*D;z=P.z+nz*D;if(cur!=='town'||okAt(x,z))break;D*=.6}
+  spd*=.6;apGo(x,z,{r:1.6,timeout:10,thr:.7})}
+ // dev: [ and ] (or the SIZE button) shrink/grow Aika + her collision radius to test tight spaces
+ const SIZES=[1,.85,.7,.55];
+ const applySize=()=>{R=(cur==='town'?1.2:.8*((RM[cur]&&RM[cur].aika)||1))*sizeK;fix.scale.setScalar(FSH*(cur==='town'?1:(RM[cur]&&RM[cur].aika)||1)*sizeK)};
+ 
+ $('sz').onclick=()=>sizeNext(-1);
+ Object.assign(window.AIKA,{showBarriers:(on=true)=>{BARR.forEach(o=>{if(o.userData.barVisible)return;o.visible=!!on;const m=o.material;m.color.set(o.userData.warn?0xff33cc:0x8899aa);m.transparent=true;m.opacity=.35;m.depthWrite=false;m.needsUpdate=true});return BARR.map(o=>o.name+(o.userData.warn?' -> '+o.userData.warn:' (plain wall)'))},dbg:()=>({hd,spd,ctl:ctlCam&&ctlCam.n}),cam,P,RM,MK,rideUp,elevDoors,AP,apGo,WARN,bounce,sizeNext,toast,note,act,HOPS,PARK,approach,pathBlocked});
+ // stairs: a hit on a 'walk' mesh (see MAPS.walk) is not a wall if the top of that face is within STEP of Aika's feet
+ const STEP=1.7,_sv=new T.Vector3(),stepTop=h=>{const g=h.object.geometry.attributes.position,f=h.face;let y=-1e9;for(const i of[f.a,f.b,f.c]){_sv.fromBufferAttribute(g,i).applyMatrix4(h.object.matrixWorld);if(_sv.y>y)y=_sv.y}return y},
+ faceBottom=h=>{const g=h.object.geometry.attributes.position,f=h.face;let y=1e9;for(const i of[f.a,f.b,f.c]){_sv.fromBufferAttribute(g,i).applyMatrix4(h.object.matrixWorld);if(_sv.y<y)y=_sv.y}return y};
+ function wall(dx,dz,d){if(ghost)return null;let best=null;
+  const probe=(list,ex,ez,hh)=>{rc.set(V(P.x,P.y+hh,P.z),V(ex,0,ez));rc.far=d;
+   for(const h of rc.intersectObjects(list)){if(h.object.userData.walk&&stepTop(h)<=P.y+STEP)continue;if(hh===4&&faceBottom(h)>P.y+3.4)continue; /* entirely above head height (a door lintel, a beam) never blocks */const n=h.face.normal.clone().transformDirection(h.object.matrixWorld),m=Math.hypot(n.x,n.z);if(m<.4)continue;
+    let nx=n.x/m,nz=n.z/m;if(nx*ex+nz*ez>0){nx=-nx;nz=-nz}const pd=h.distance*Math.abs(nx*ex+nz*ez);if(!best||pd<best.d)best={d:pd,nx,nz,o:h.object};break}};
+  for(const a of[0,.45,-.45]){const c=Math.cos(a),sn=Math.sin(a),ex=dx*c-dz*sn,ez=dx*sn+dz*c;
+   for(const hh of fpOn()?[1,2.7*fix.scale.x/FSH,4]:[1,4])probe(coll,ex,ez,hh)} /* first person also probes at eye height */
+  const rm=cur!=='town'&&RM[cur];if(rm&&rm.c0)for(const a of[0,.45,-.45,.9,-.9]){const c=Math.cos(a),sn=Math.sin(a),ex=dx*c-dz*sn,ez=dx*sn+dz*c;for(const hh of[.45,1.6,2.4])probe(rm.c0,ex,ez,hh)}
+  return best}
+ // ===== train gate: the arm is modelled DOWN, so +90 degrees is up. It drops within GATE.near of Aika and lifts once she is past GATE.far
+ const GATE={near:24,far:34,speed:1.4},arm=window.__WORLD.getObjectByName('TrainGateArm');let gateDown=false;
+ const armAt=arm&&new T.Box3().setFromObject(arm).getCenter(V(0,0,0));if(arm)arm.rotation.z=Math.PI/2;
+ // TRAIN: wait = seconds after the arm drops; speed, from, to are in Blender units along the track (+X is forward)
+ const TR={wait:4,speed:28,from:-25,brake:8,reset:160},train=window.__WORLD.getObjectByName('Train'),trMats=[];let trState='idle',trT=0,horn=null;
+ if(train){train.traverse(o=>{if(!o.isMesh)return;const i=coll.indexOf(o);if(i>=0)coll.splice(i,1);const u=o.material.uniforms;if(u&&u.uOff){u.uSnap.value=0;trMats.push(u)}});train.visible=false}
+ const home=train?train.position.x:0;
+ addEventListener('keydown',()=>{horn=horn||new AudioContext()},{once:true});addEventListener('pointerdown',()=>{horn=horn||new AudioContext()},{once:true});
+ function toot(){if(!horn)return;horn.resume();const t=horn.currentTime;for(const[s,len]of[[0,.7],[.95,1.3]])for(const f of[277,349,415]){const o=horn.createOscillator(),g=horn.createGain();o.type='sawtooth';o.frequency.value=f;g.gain.setValueAtTime(0,t+s);g.gain.linearRampToValueAtTime(.025,t+s+.08);g.gain.setValueAtTime(.025,t+s+len-.2);g.gain.linearRampToValueAtTime(0,t+s+len);o.connect(g);g.connect(horn.destination);o.start(t+s);o.stop(t+s+len)}}
+ function trainTick(dt){if(!train)return;
+  if(trState==='idle'){trT=gateDown?trT+dt:0;if(trT>TR.wait){trState='run';train.position.x=TR.from;train.visible=true;toot()}}
+  else if(trState==='run'){const left=home-train.position.x,v=Math.min(TR.speed,Math.sqrt(2*TR.brake*left)+1);train.position.x=Math.min(home,train.position.x+v*dt);
+   if(cur==='town'&&Math.abs(P.z-armAt.z)<60)shake=Math.max(shake,.12*v/TR.speed*Math.max(0,1-Math.abs(left*2.109)/60));if(train.position.x>=home)trState='parked'}
+  else if(cur==='town'&&Math.hypot(P.x-armAt.x,P.z-armAt.z)>TR.reset){trState='idle';trT=0;train.visible=false}
+  for(const u of trMats)u.uOff.value.x=(train.position.x-home)*2.109}
+ function gateTick(dt){if(!arm)return;if(cur==='town'){const d=Math.hypot(P.x-armAt.x,P.z-armAt.z);if(d<GATE.near)gateDown=true;else if(d>GATE.far&&trState!=='run')gateDown=false}
+  const to=gateDown?0:Math.PI/2,k=GATE.speed*dt;arm.rotation.z+=cl(to-arm.rotation.z,-k,k)}
+ // ===== city truck headlights: glow the front unnamed material and add two beams (truck faces its local +X)
+ {const tk=window.__WORLD.getObjectByName('CityTruck');if(tk){let lamp=null;tk.traverse(o=>{if(!o.isMesh||o.userData.mn)return;o.geometry.computeBoundingBox();const b=o.geometry.boundingBox;if(b.max.x>0){o.material=new T.MeshBasicMaterial({color:0xfff4c8,fog:false});lamp=b}});
+  if(lamp){const c=document.createElement('canvas');c.width=1;c.height=32;const x=c.getContext('2d');for(let i=0;i<32;i++){x.fillStyle='rgba(255,240,190,'+(.95*Math.pow(1-i/32,1.1)).toFixed(3)+')';x.fillRect(0,i,1,1)}
+   const g=new T.ConeGeometry(1.1,7,14,1,true);g.translate(0,-3.5,0);g.rotateZ(Math.PI/2);
+   const m=new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,blending:T.AdditiveBlending,depthWrite:false,fog:false,side:T.DoubleSide});
+   for(const z of[-.55,.55]){const bm=new T.Mesh(g,m);bm.position.set(lamp.max.x,(lamp.min.y+lamp.max.y)/2,z);bm.rotation.z=-.08;tk.add(bm)}}}}
+
+ // ===== FLAG: ripple in the vertex shader, pinned along its pole edge (the mesh's low-x side)
+ window.__WORLD.traverse(o=>{if(!o.isMesh||o.userData.mn!=='flag'||!o.material.uniforms)return;o.geometry.computeBoundingBox();const b=o.geometry.boundingBox;o.material.uniforms.uWave.value.set(b.min.x,b.max.x-b.min.x)});
+ /* ===== FENCE VARIANTS: [shader variant, link size, weed height]. Which one a fence gets depends on the mesh it belongs to (lowercase name below); anything unlisted = 'chain'.
+    Live from the console: setFence('Fences','wood') / setFence('ClosedBuildings','weeds'); variants: chain, weeds, chainbig, chainsmall, wood. */
+ {const FV=window.FENCE_VARIANTS={chain:[1,1.15,0],weeds:[2,1.15,1.7],chainbig:[1,1.9,0],chainsmall:[1,.75,0],wood:[3,0,0]},BY=window.FENCE_BY_MESH={fences:'chain',closedbuildings:'weeds',loc_skatepark:'chainbig'},list=[];
+  sc.traverse(o=>{if(!o.isMesh||o.userData.mn!=='fence'||!o.material||!o.material.uniforms||!o.material.uniforms.uFN)return;let p=o;while(p.parent&&p.parent!==window.__WORLD)p=p.parent;list.push({o,top:(p.name||'').toLowerCase()})});
+  const apply=()=>list.forEach(({o,top})=>{const v=FV[BY[top]]||FV.chain,u=o.material.uniforms;u.uFN.value.set(v[0],v[1],v[2],0);if(v[0]>2.5)u.uCol.value.setRGB(.34,.23,.14);else u.uCol.value.setRGB(.3,.32,.36)});
+  window.setFence=(mesh,variant)=>{BY[mesh.toLowerCase()]=variant;apply()};apply();console.log('[world] fences:',list.map(f=>f.top+' -> '+(BY[f.top]||'chain')).join(', '))}
+ // ===== DECAL LAYERS: flush surfaces win by draw order. Set a custom property "layer" (1,2,3) in Blender, or name the object Decal_*
+ {const L1=/^(signmural|circleopensign|videorentalsign|opensign|graffitiart|painting|onair|clockfaces|drinkspecials|albumcover|nameplate)$/,L2=/^(washerglass|tvscreen)$/;let n=0;
+  sc.traverse(o=>{if(!o.isMesh||!o.material)return;let l=0;for(let p=o;p&&!l;p=p.parent)l=+p.userData.layer||(/^decal/i.test(p.name)?1:0);
+   const mn=o.userData.mn||'';l=l||(L2.test(mn)?2:L1.test(mn)?1:0);if(!l)return;const q=o.material;
+   q.polygonOffsetUnits=(q.polygonOffsetUnits||0)-8*l;q.polygonOffset=!o.userData.interior;n++});
+  console.log('[decals] layered meshes:',n)}
+ // ===== FX: fisheye / VHS / circuit-bend post pass (from the cutscene maker). Used by tiredness now, cutscenes later.
+ const FX={fish:0,gl:0,tired:0},rt=new T.WebGLRenderTarget(4,4,{minFilter:T.NearestFilter,magFilter:T.NearestFilter}),
+  PU={tx:{value:rt.texture},uF:{value:0},uG:{value:0},uT:{value:0},uSq:{value:1},uTr:{value:.3}},qc=new T.OrthographicCamera(-1,1,1,-1,0,1),qs=new T.Scene();
+ qs.add(new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({uniforms:PU,depthTest:false,vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:`uniform sampler2D tx;uniform float uF,uG,uT,uSq,uTr;varying vec2 vUv;float h(float n){return fract(sin(n*91.3)*43758.5);}
+void main(){vec2 c=vUv*2.-1.;c.y/=uSq;if(abs(c.y)>1.){gl_FragColor=vec4(0,0,0,1);return;}
+float r2=dot(c,c);vec2 f=c*(1.+uF*r2*.5)/(1.+uF*.25);vec2 uv=f*.5+.5;if(uv.x<0.||uv.x>1.||uv.y<0.||uv.y>1.){gl_FragColor=vec4(0,0,0,1);return;}
+float row=floor(uv.y*32.),fr=floor(uT*14.),on=step(1.-uG*.55,h(row*1.7+fr));uv.x+=on*(h(row+fr*3.1)-.5)*.25*uG;
+float tb=fract(uT*.07);uv.x+=smoothstep(.04,0.,abs(uv.y-tb))*.012*(1.+uTr*3.);float sp=.003+uG*.03;
+vec3 col=vec3(texture2D(tx,uv+vec2(sp,0.)).r,texture2D(tx,uv).g,texture2D(tx,uv-vec2(sp,0.)).b);
+col=mix(col,col.brg,step(.6,uG)*step(.5,h(row*.31+fr)));col=mix(col,1.-col,step(.85,uG)*step(.8,h(row+fr*7.)));
+float lv=floor(mix(32.,5.,uG));col=floor(col*lv+.5)/lv;col+=(h(dot(uv,vec2(12.9,78.2))+uT)-.5)*.06;col*=.92+.08*sin(gl_FragCoord.y*3.14159);col*=1.-.3*dot(c*.5,c*.5)*(1.+uF*.5);
+gl_FragColor=vec4(col,1.);}`})));
+ function draw(){const EC=window.EVCAM;if(EC&&EC.on){EC.sp.lerp(EC.p,.1);EC.st.lerp(EC.t,.1);cam.position.copy(EC.sp);cam.lookAt(EC.st)} /* event close-up camera: set EVCAM.p / EVCAM.t / EVCAM.on from an event, see the fridge */
+  if(window.MIRRORFX)MIRRORFX.pre();
+  const t=FX.tired,burst=Math.max(0,Math.sin(tm*.9)*Math.sin(tm*2.3)-.55)*2,f=Math.max(FX.fish,t*(.5+.2*Math.sin(tm*1.3))),g=Math.max(FX.gl,t>.4?burst*(t-.4)*1.6:0);
+  if(!f&&!g&&!t){rd.render(sc,cam);return}
+  const w=rd.getSize(new T.Vector2());if(rt.width!==w.x||rt.height!==w.y)rt.setSize(w.x,w.y);
+  PU.uF.value=f;PU.uG.value=Math.min(1,g);PU.uT.value=tm;rd.setRenderTarget(rt);rd.render(sc,cam);rd.setRenderTarget(null);rd.render(qs,qc)}
+ Object.assign(window.AIKA,{FX,tired:v=>FX.tired=cl(v,0,1)});
+
+ const REC=[];window.addEventListener('keydown',e=>{if(e.code==='F9'){e.preventDefault();const txt=JSON.stringify({cols:'t,dtMs,room,x,y,z,vy,spd,busy,scripted,ghost,skate,fade,collCount',rows:REC});console.log('[glitch log]',txt);try{navigator.clipboard.writeText(txt);toast('Glitch log copied (F9)')}catch(er){}}});
+ function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;tm+=dt;U.uTime.value=tm;sigTick(tm);
+  REC.push([+(now/1000).toFixed(2),Math.round(dt*1000),cur,+P.x.toFixed(2),+P.y.toFixed(2),+P.z.toFixed(2),+vy.toFixed(1),+spd.toFixed(1),busy?1:0,scripted?1:0,ghost?1:0,skate?1:0,FADE?1:0,coll.length]);if(REC.length>300)REC.shift();
+  let fr=Dlg.open||scripted||busy?0:1,t=fr*(((K.KeyW||K.ArrowUp)?1:0)-((K.KeyS||K.ArrowDown)?.5:0)||tch.t),s=fr*(((K.KeyA||K.ArrowLeft)?1:0)-((K.KeyD||K.ArrowRight)?1:0)||tch.s);
+  if(AP.on&&!Dlg.open){const a=apStep(dt);if(a!==null){t=a;s=0}}
+  const mx=skate?22:7,ac=t?(skate?.9:8):(skate?.35:10);
+  spd+=(t*mx-spd)*(1-Math.exp(-ac*dt));hd+=s*(skate?1.9*(.3+Math.min(1,Math.abs(spd)/8)):3)*dt;
+  const fx=Math.sin(hd),fz=Math.cos(hd);let vx=fx*spd*dt,vz=fz*spd*dt;const L0=Math.hypot(vx,vz);
+  if(L0>1e-4){let c0=0;const rr=fpOn()?R*.5:R; /* first person: half radius, to squeeze through gaps */
+   for(let it=0;it<2;it++){const L=Math.hypot(vx,vz);if(L<1e-5)break;const w=wall(vx/L,vz/L,(rr+L)*1.25);if(!w||w.d>rr+L)break;
+    const dn=vx*w.nx+vz*w.nz;if(dn<0){c0=Math.max(c0,-dn/L0);vx-=dn*w.nx;vz-=dn*w.nz;if(w.o&&w.o.userData.warn)bounce(w.o.userData.warn,w.nx,w.nz)}
+    if(w.d<rr){P.x+=w.nx*(rr-w.d);P.z+=w.nz*(rr-w.d)}}
+   if(c0>0){if(c0>.7&&Math.abs(spd)>10)shake=Math.min(1.2,Math.abs(spd)/18);spd*=1-.5*c0}}
+  
+  
+  {let nx=cl(P.x+vx,MB.x0,MB.x1),nz=cl(P.z+vz,MB.z0,MB.z1);
+    if(cur==='town'&&(nx!==P.x||nz!==P.z)&&(parkEdge(nx,nz)||!okAt(nx,nz))){if(!AP.on&&!parkEdge(nx,nz))bounce(whyBlock(nx,nz)==='ramp'?'ramp':'woods',-fx,-fz); /* no ground ahead: the on-ramp says its line, anything else is the woods (a Barrier_Private plane in front of the private property says that line first) */if(okAt(nx,P.z)&&!parkEdge(nx,P.z))nz=P.z;else if(okAt(P.x,nz)&&!parkEdge(P.x,nz))nx=P.x;else{nx=P.x;nz=P.z;spd*=.5}}
+    P.x=nx;P.z=nz}
+  rc.set(V(P.x,P.y+3,P.z),dn);rc.far=60;const gh=rc.intersectObjects(ground)[0];
+  if(gh){const ty=gh.point.y;if(P.y>ty+.05){vy-=40*dt;P.y=Math.max(ty,P.y+vy*dt)}else if(gh.object.userData.stepUp&&ty-P.y>.05){P.y=Math.min(ty,P.y+10*dt);vy=0}else{P.y=ty;vy=0}}
+  else{vy-=40*dt;P.y+=vy*dt;if(P.y<spawn.y-80){P.copy(spawn);vy=0}}
+  if(window.CLIMBPOS){P.copy(window.CLIMBPOS);vy=0;spd=window.CLIMBPOS.v||0;if(window.CLIMBPOS.hd!==undefined)hd=window.CLIMBPOS.hd}
+  pose(dt,spd,AP.on?AP.lean:s);trig();updAct();doorAnim();elevTick(dt);gateTick(dt);trainTick(dt);
+  pl.position.copy(P);pl.rotation.set(0,hd,skate?-s*.15*Math.min(1,Math.abs(spd)/10):0);
+  const tp=V(P.x-fx*CD,P.y+CD*.5+CAM_LIFT,P.z-fz*CD);if(first){cam.position.lerpVectors(V(P.x,P.y+2.6,P.z),tp,.6);first=false}else cam.position.lerp(tp,1-Math.exp(-6*dt));
+  if(cur!=='town'){const r=RM[cur];cam.position.x=cl(cam.position.x,r.b.x0-1,r.b.x1+1);cam.position.z=cl(cam.position.z,r.b.z0-1,r.b.z1+1);cam.position.y=Math.min(cam.position.y,r.ceil||GY+7)}else{cam.position.x=cl(cam.position.x,X0-1.5,X1+1.5);cam.position.z=cl(cam.position.z,Z0-1.5,Z1+1.5)}
+  {const hp=V(P.x,P.y+2.6+CAM_LIFT,P.z),dv=cam.position.clone().sub(hp),dl=dv.length();
+   if(dl>.01){dv.divideScalar(dl);rc.set(hp,dv);rc.far=dl;const hc=rc.intersectObjects(coll).find(h=>!h.object.userData.noCam);
+    if(hc&&!fadeOn()){const nd=Math.max(1.2,hc.distance-.7);cam.position.copy(hp).addScaledVector(dv,nd);cam.position.y+=Math.max(0,CD-nd)*.25}}
+   cam.position.y=Math.max(cam.position.y,P.y+1.6);
+   {const sk=Math.max(shake,rumble);if(sk>.01){cam.position.x+=(Math.random()-.5)*sk;cam.position.y+=(Math.random()-.5)*sk*.6;shake*=Math.exp(-8*dt)}}
+   const tf=65+Math.min(1,Math.max(0,Math.abs(spd)-8)/14)*12;cam.fov+=(tf-cam.fov)*(1-Math.exp(-5*dt));cam.updateProjectionMatrix()}
+  cam.lookAt(P.x+fx*3,P.y+2.5,P.z+fz*3);
+  {for(const u of faded)u.value=0;faded=[];
+   if(fadeOn()){U.uFA.value.copy(cam.position);U.uFB.value.set(P.x,P.y+1.8*fix.scale.x/FSH,P.z)}
+   if(fadeOn())for(const[side,up]of[[0,2.6],[0,1],[.7,1.8],[-.7,1.8]]){const to=V(P.x+fz*side,P.y+up,P.z-fx*side),d=cam.position.clone().sub(to),l=d.length();rc.set(to,d.divideScalar(l));rc.far=l+.6;
+    for(const h of rc.intersectObjects(coll)){const u=h.object.material.uniforms;if(u&&u.uFade){u.uFade.value=1;faded.push(u.uFade)}}}}
+  {const fp=fpOn(),near=fp?.1:.5;pl.visible=!fp;if(cam.near!==near){cam.near=near;cam.updateProjectionMatrix()}
+   if(fp){const ey=P.y+2.7*fix.scale.x/FSH,c=Math.cos(pit);cam.position.set(P.x,ey,P.z);cam.lookAt(P.x+Math.sin(hd)*c,ey+Math.sin(pit),P.z+Math.cos(hd)*c);cam.fov=70;cam.updateProjectionMatrix()}}
+  if(pi>=0&&pi<12&&cur==='town')U.uL.value[pi].w=.8+.5*Math.sin(tm*3);
+  for(let i=0;i<500;i++){ro[i*3+1]-=45*dt;if(ro[i*3+1]<-3)ro[i*3+1]=25;rn[i*3]=P.x+ro[i*3];rn[i*3+1]=P.y+ro[i*3+1];rn[i*3+2]=P.z+ro[i*3+2]}
+  rg.attributes.position.needsUpdate=true;
+  const m=Math.floor(tm)%360;$('clk').textContent=String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+  let nm=cur==='town'?'':MAPS[cur].name,bd2=12;for(const sp of PLACES){const d=sp.b.distanceToPoint(P);if(d<bd2){bd2=d;nm=sp.n}}$('loc').textContent=nm;
+  draw()}
+ requestAnimationFrame(loop);
+}
+</script></body></html>
