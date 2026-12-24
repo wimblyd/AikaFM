@@ -163,8 +163,8 @@ function init(root,AK){
    radiotower:P0([.45,.15,.15]),radiostation:P0([.4,.3,.3],0),gasstation:P0([.4,.38,.3]),laundromat:P0([.3,.34,.4]),pizzaria:P0([.4,.25,.2]),deli:P0([.36,.3,.25]),salon:P0([.4,.3,.4]),bar:P0([.3,.22,.2],0),barroof:P0([.2,.16,.16]),
    apartments:P0([.09,.1,.15],3,'city'),billboard:P0([.3,.3,.35]),skatepark:P0([.34,.34,.38],4),bridge:P0([.3,.3,.34]),watertower:P0([.3,.25,.2]),ladder:P0([.4,.4,.45]),
    hedges:P0([.06,.2,.1],4),deciduous:P0([.07,.2,.1],4),evergreens:P0([.05,.16,.09],4),wood:P0([.3,.2,.12]),fence:P0([.3,.32,.36]),metal:P0([.5,.52,.56]),mattemetal:P0([.35,.37,.4]),lamppost:P0([.2,.2,.24]),
-   yellow:P0([.8,.7,.1]),'bridge.001':P0([.3,.3,.34]),gazebofloor:P0([.3,.2,.12]),
-    light:P0([1,.85,.5],6,'lit'),redlight:P0([1,.15,.12],6,'lit'),greenlight:P0([.2,1,.4],6,'lit'),yellowlight:P0([1,.8,.15],6,'lit'),opensign:P0([1,.3,.3],6,'lit'),dinersign:P0([.95,.9,.78],6,'lit'),gasstationsign:P0([1,.6,.12],6,'lit'),signmural:P0([.3,.34,.4]),barsign:P0([1,.3,.4],6,'lit'),delisign:P0([.2,.5,.3],6,'lit'),salonsign:P0([.6,.3,.9],6,'lit'),flowershopawning:P0([.76,.23,.39],2),skateparkawning:P0([.2,.25,.3],2),airpumps:P0([.2,.3,.5]),walksign:P0([.9,.9,1],6,'lit'),videorentalsign:P0([1,.3,.9],6,'lit'),
+   yellow:P0([.8,.7,.1]),'bridge.001':P0([.3,.3,.34]),gazebofloor:P0([.3,.2,.12]), 
+   light:P0([1,.85,.5],6,'lit'),lanternlight:P0([1,.85,.5],6,'lit'),redlight:P0([1,.15,.12],6,'lit'),greenlight:P0([.2,1,.4],6,'lit'),yellowlight:P0([1,.8,.15],6,'lit'),opensign:P0([1,.3,.3],6,'lit'),dinersign:P0([.95,.9,.78],6,'lit'),gasstationsign:P0([1,.6,.12],6,'lit'),signmural:P0([.3,.34,.4]),barsign:P0([1,.3,.4],6,'lit'),delisign:P0([.2,.5,.3],6,'lit'),salonsign:P0([.6,.3,.9],6,'lit'),flowershopawning:P0([.76,.23,.39],2),skateparkawning:P0([.2,.25,.3],2),airpumps:P0([.2,.3,.5]),walksign:P0([.9,.9,1],6,'lit'),videorentalsign:P0([1,.3,.9],6,'lit'),
    stoplightframe:P0([.15,.15,.17]),stopsign:P0([.7,.1,.1]),deadend:P0([.8,.7,.1]),noentry:P0([.7,.1,.1]),speedbump:P0([.8,.7,.1]),trafficcone:P0([.9,.35,.1]),hydrants:P0([.7,.12,.1]),
    shopcart:P0([.55,.57,.6]),shopcartwheel:P0([.15,.15,.17]),cartwheel:P0([.15,.15,.17]),wafflertrashcan:P0([.3,.35,.35]),waffletrashcan:P0([.3,.35,.35]),vendingmachine:P0([.6,.1,.15]),dumpsters:P0([.1,.24,.15]),payphone:P0([.2,.3,.5]),
    glass:P0([.1,.14,.26],6,'glass'),drivethruwindow:P0([.1,.14,.26],6,'glass'),door:P0([.3,.22,.18]),ladiesroomdoor:P0([.3,.22,.18]),mensroomdoor:P0([.3,.22,.18]),chippedpaint:P0([.5,.45,.4]),clockpost:P0([.5,.5,.5]),clockfaces:P0([.9,.9,.8],6,'lit'),
@@ -421,7 +421,7 @@ function init(root,AK){
   if(mn==='ocean'){o.material=mat([.03,.06,.13],0,0,0,0,0,7);return}
   if(n.startsWith('cityinthedistance')){o.material=mat([.09,.1,.15],++ni,0,0,0,1,3);coll.push(o);return}
   if(n.startsWith('bridgeandoverpass')){o.material=mat([.26,.26,.3],0,0,0,0,0,1);return}
-  if(/^(lampposts|streetlights)/.test(n)){o.material=mn==='light'?UN(0xffd890):mat([.15,.15,.19],0,0,0,0,1,0);return}
+  if(/^(lampposts|streetlights)/.test(n)){o.material=(mn==='light'||mn==='lanternlight')?UN(0xffd890):mat([.15,.15,.19],0,0,0,0,1,0);return}
   if(n.startsWith('woods')){o.material=mat([.06,.16,.09],0,0,0,0,1,6);return}
   if(n.startsWith('barrier')){o.visible=false;coll.push(o);{const k=n.replace(/^barrier[\W_]*/,'').replace(/[^a-z]/g,'');if(WARN[k])o.userData.warn=k}return}
   if(mn==='barsign'){o.material=UN(0xff3a50);return}
@@ -479,23 +479,26 @@ function init(root,AK){
  {const WB=[],bx=new T.MeshBasicMaterial();WB.forEach(([x,z,w,d,y0,y1],i)=>{const m=new T.Mesh(new T.BoxGeometry(Math.max(w,2),y1-y0,Math.max(d,2)),bx);m.position.set(x,(y0+y1)/2,z);m.visible=false;m.userData.warn=i===3?'private':'woods';m.updateMatrixWorld();sc.add(m);coll.push(m)})}
  // blocked road: invisible wall at the Pylons (model extra walls as meshes named Barrier* in Blender)
  
- // sodium streetlights: a faint light cone + ground pool under every StreetLights lamp head (positions read from the GLB at load)
+// sodium streetlights: a faint light cone + ground pool under every StreetLights lamp head (positions read from the GLB at load)
  {const LH=(()=>{ // one point per StreetLights lamp head, read from the world GLB so it follows the model
 const W0=window.__WORLD,CLs=[],wv=V(0,0,0);W0.updateMatrixWorld(true);
-W0.traverse(o=>{if(!o.isMesh||o.userData.mn!=='light')return;let t=o;while(t.parent&&t.parent!==W0)t=t.parent;if(!/^(streetlights|stoplights?)$/i.test(t.name))return; // the Stoplight's top lamp is a street lamp too
- const ps=o.geometry.attributes.position;for(let i=0;i<ps.count;i++){wv.fromBufferAttribute(ps,i).applyMatrix4(o.matrixWorld);
+W0.traverse(o=>{if(!o.isMesh||!/^(light|lanternlight)$/.test(o.userData.mn))return;let t=o;while(t.parent&&t.parent!==W0)t=t.parent;if(!/^(streetlights|stoplights?)$/i.test(t.name))return; // the Stoplight's top lamp is a street lamp too
+ const isL=o.userData.mn==='lanternlight',ps=o.geometry.attributes.position;for(let i=0;i<ps.count;i++){wv.fromBufferAttribute(ps,i).applyMatrix4(o.matrixWorld);
   const c=CLs.find(q=>Math.hypot(q.x-wv.x,q.z-wv.z)<2.5&&Math.abs(q.y-wv.y)<2.5);
-  if(c){c.n++;c.x+=(wv.x-c.x)/c.n;c.y+=(wv.y-c.y)/c.n;c.z+=(wv.z-c.z)/c.n}else CLs.push({x:wv.x,y:wv.y,z:wv.z,n:1})}});
-return CLs.map(c=>[c.x,c.y,c.z]);
+  if(c){c.n++;c.x+=(wv.x-c.x)/c.n;c.y+=(wv.y-c.y)/c.n;c.z+=(wv.z-c.z)/c.n;c.lantern=c.lantern||isL}else CLs.push({x:wv.x,y:wv.y,z:wv.z,n:1,lantern:isL})}});
+return CLs.map(c=>[c.x,c.y,c.z,c.lantern?1:0]);
 })(),dd=V(0,-1,0),mk=(w,h,f)=>{const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'));const x=new T.CanvasTexture(c);x.magFilter=x.minFilter=T.NearestFilter;return x},
   ad={transparent:true,blending:T.AdditiveBlending,depthWrite:false,fog:false},
   ct=mk(1,16,x=>{for(let i=0;i<16;i++){x.fillStyle='rgba(255,185,70,'+(.3*Math.pow(1-i/16,1.5)+.02).toFixed(3)+')';x.fillRect(0,i,1,1)}}),
   pt=mk(32,32,x=>{const g=x.createRadialGradient(16,16,0,16,16,16);g.addColorStop(0,'rgba(255,185,70,.5)');g.addColorStop(1,'rgba(255,185,70,0)');x.fillStyle=g;x.fillRect(0,0,32,32)}),
   cn=new T.InstancedMesh(new T.ConeGeometry(1,1,12,1,true),new T.MeshBasicMaterial({map:ct,side:T.DoubleSide,...ad}),LH.length),
   pp=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:pt,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4,...ad}),LH.length),D=new T.Object3D(),gd=new T.Raycaster();
-  LH.forEach(([x,y,z],i)=>{gd.set(V(x,y,z),dd);gd.far=60;const h=gd.intersectObjects(ground)[0],gy=h?h.point.y:y-9,H=Math.max(2,y-gy);
-   D.rotation.set(0,0,0);D.position.set(x,gy+H/2,z);D.scale.set(H*.55,H,H*.55);D.updateMatrix();cn.setMatrixAt(i,D.matrix);
-   D.rotation.x=-Math.PI/2;D.position.set(x,gy+.3,z);D.scale.set(26,26,1);D.updateMatrix();pp.setMatrixAt(i,D.matrix)});
+  LH.forEach(([x,y,z,isL],i)=>{gd.set(V(x,y,z),dd);gd.far=60;const h=gd.intersectObjects(ground)[0],gy=h?h.point.y:y-9,H=Math.max(2,y-gy);
+   D.rotation.set(0,0,0);
+   if(isL){const lH=Math.min(H,6.5);D.position.set(x,y-lH/2,z);D.scale.set(lH*.42,lH,lH*.42)} // tucked just under the lantern rim
+   else{D.position.set(x,gy+H/2,z);D.scale.set(H*.55,H,H*.55)}
+   D.updateMatrix();cn.setMatrixAt(i,D.matrix);
+   D.rotation.x=-Math.PI/2;D.position.set(x,gy+.3,z);D.scale.set(isL?16:26,isL?16:26,1);D.updateMatrix();pp.setMatrixAt(i,D.matrix)});
   cn.frustumCulled=pp.frustumCulled=false;sc.add(cn,pp)}
 
  const sb=new T.Box3().setFromObject(streets),mid=sb.getCenter(V(0,0,0)).setX(1.2).setZ(156.1),rc=new T.Raycaster(),dn=V(0,-1,0),P=V(mid.x,GY,mid.z);
@@ -1103,11 +1106,11 @@ gl_FragColor=vec4(col,1.);}`})));
  {const C=window.CRITTERS={lamps:14 /* how many streetlights get moths */,moths:5 /* per lamp */,mothSize:1.5,swarms:14 /* firefly groups */,flies:6 /* per group */,flyPx:1 /* size in chunky screen pixels */};
   const G=new T.Group();sc.add(G);const WU=3.1/1.47,geo={};
   const load=(url,cb)=>GL.load(url,g=>{g.scene.updateMatrixWorld(true);cb(g.scene)},undefined,er);
-  // lamp heads: Streetlights is one merged mesh, so group its 'Light' triangles by position
+  // lamp heads: Streetlights is one merged mesh, so group its 'light'/'lanternlight' triangles by position
   const heads=[];{const S=window.__WORLD.getObjectByName('Streetlights'),cl=[];window.__WORLD.updateMatrixWorld(true);
-   if(S)S.traverse(o=>{if(!o.isMesh||o.userData.mn!=='light')return;const a=o.geometry.attributes.position,ix=o.geometry.index,n=ix?ix.count:a.count;
-    for(let i=0;i<n;i++){const v=V(0,0,0).fromBufferAttribute(a,ix?ix.getX(i):i).applyMatrix4(o.matrixWorld);let c=cl.find(c=>Math.hypot(c.x-v.x,c.z-v.z)<2.5);if(!c)cl.push(c={x:v.x,z:v.z,b:new T.Box3()});c.b.expandByPoint(v)}});
-   cl.forEach(c=>{const q=c.b.getCenter(V(0,0,0));if(q.y<GY+18)heads.push(q)})} // skips the very high ones up the bridge
+   if(S)S.traverse(o=>{if(!o.isMesh||!/^(light|lanternlight)$/.test(o.userData.mn))return;const isL=o.userData.mn==='lanternlight',a=o.geometry.attributes.position,ix=o.geometry.index,n=ix?ix.count:a.count;
+    for(let i=0;i<n;i++){const v=V(0,0,0).fromBufferAttribute(a,ix?ix.getX(i):i).applyMatrix4(o.matrixWorld);let c=cl.find(c=>Math.hypot(c.x-v.x,c.z-v.z)<2.5);if(!c)cl.push(c={x:v.x,z:v.z,b:new T.Box3(),lantern:false});c.b.expandByPoint(v);c.lantern=c.lantern||isL}});
+   cl.forEach(c=>{const q=c.b.getCenter(V(0,0,0));q.lantern=c.lantern;if(q.y<GY+18)heads.push(q)})} // skips the very high ones up the bridge
   // grass: random points (bigger triangles get more), kept only if open to the sky and near somewhere she can walk
   const tris=[];let area=0;window.__WORLD.traverse(o=>{if(!o.isMesh||o.userData.mn!=='grass')return;const a=o.geometry.attributes.position,ix=o.geometry.index,n=ix?ix.count:a.count;
    for(let i=0;i<n;i+=3){const t=[0,1,2].map(k=>V(0,0,0).fromBufferAttribute(a,ix?ix.getX(i+k):i+k).applyMatrix4(o.matrixWorld)),ar=new T.Triangle(...t).getArea();if(ar>.01){area+=ar;tris.push({t,end:area})}}});
@@ -1124,7 +1127,7 @@ gl_FragColor=vec4(col,1.);}`})));
   const inst=(g,color,n)=>{const m=new T.InstancedMesh(g,new T.MeshBasicMaterial({color,side:T.DoubleSide}),n);m.instanceMatrix.setUsage(T.DynamicDrawUsage);m.frustumCulled=false;G.add(m);return m};
   C.reroll=()=>{if(!geo.flat)return;[flat,flap,halo].forEach(m=>{if(m){G.remove(m);m.material.dispose();if(m===halo)m.geometry.dispose()}});
    moths=[];flies=[];C.lampSpots=heads.map(h=>[Math.random(),h]).sort((a,b)=>a[0]-b[0]).slice(0,C.lamps).map(a=>a[1]);
-   C.lampSpots.forEach(h=>{for(let i=0;i<C.moths;i++)moths.push({h,r:rnd(.5,1.7),sp:rnd(1.6,3.4)*(Math.random()<.5?-1:1),ph:rnd(0,6.3),y:rnd(-1.1,.3),f:rnd(9,15)})});
+   C.lampSpots.forEach(h=>{const k=h.lantern?.55:1;for(let i=0;i<C.moths;i++)moths.push({h,k,r:rnd(.5,1.7)*k,sp:rnd(1.6,3.4)*(Math.random()<.5?-1:1),ph:rnd(0,6.3),y:rnd(-1.1,.3)*k,f:rnd(9,15)})});
    C.grassSpots=[];for(let i=0;i<C.swarms;i++){const g=grassSpot();if(!g)continue;C.grassSpots.push(g);for(let k=0;k<C.flies;k++)flies.push({g,x:rnd(-3,3),z:rnd(-3,3),y:rnd(.8,3.6),sp:rnd(.25,.7),ph:rnd(0,6.3),bl:rnd(1.2,2.6)})}
    const nm=Math.max(1,moths.length),nf=Math.max(1,flies.length);
    flat=inst(geo.flat,0xb59a72,nm);flap=inst(geo.flap,0x8f7a5c,nm);
@@ -1136,7 +1139,7 @@ gl_FragColor=vec4(col,1.);}`})));
   critterTick=t=>{G.visible=cur==='town';if(!G.visible||!flat)return;
    moths.forEach((o,i)=>{const a=t*o.sp+o.ph,r=o.r*(.75+.25*Math.sin(t*2.3+o.ph*3)),x=o.h.x+Math.cos(a)*r+Math.sin(t*11+o.ph)*.12,z=o.h.z+Math.sin(a)*r+Math.cos(t*13+o.ph)*.12,y=o.h.y+o.y+Math.sin(t*3.1+o.ph*2)*.35;
     M.position.set(x,y,z);M.rotation.set(Math.sin(t*5+o.ph)*.35,-a+(o.sp<0?Math.PI:0),Math.sin(t*7+o.ph)*.3);
-    const up=Math.sin(t*o.f*6.283/1.4+o.ph)>0,s=WU*C.mothSize;put(flat,i,up?0:s);put(flap,i,up?s:0)}); // wing beat = swapping between your two meshes
+    const up=Math.sin(t*o.f*6.283/1.4+o.ph)>0,s=WU*C.mothSize*o.k;put(flat,i,up?0:s);put(flap,i,up?s:0)}); // wing beat
    const pa=halo.geometry.attributes.position,al=halo.geometry.attributes.a;
    flies.forEach((o,i)=>{const a=t*o.sp+o.ph,x=o.g.x+o.x+Math.sin(a)*1.3+Math.sin(a*2.7)*.4,z=o.g.z+o.z+Math.cos(a*.8)*1.3,y=o.g.y+o.y+Math.sin(a*1.9)*.55;
     const k=Math.max(0,Math.sin(t*o.bl+o.ph*4)+.35),on=Math.min(1,k*1.4); // slow blink, lit a bit more than half the time
