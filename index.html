@@ -641,8 +641,7 @@ return CLs.map(c=>[c.x,c.y,c.z,c.lantern?1:0]);
   return new T.ShaderMaterial({uniforms:{uRes:U.uRes,uSnap:{value:1},uTex:{value:tx},uMin:{value:b.min.clone()},uDim:{value:new T.Vector2(len,sz.y)},uAx:{value:ax}},transparent:true,depthWrite:false,vertexShader:VS,
    fragmentShader:`uniform sampler2D uTex;uniform vec3 uMin;uniform vec2 uDim;uniform float uAx;varying vec3 vW;void main(){vec3 q=vW-uMin;vec2 uv=vec2((uAx<.5?q.x:q.z)/uDim.x,q.y/uDim.y);vec4 e=texture2D(uTex,uv);float rim=step(.95,uv.y);vec3 glass=vec3(.55,.8,.75),col=mix(glass,e.rgb*(.82+.18*uv.y),e.a);col=mix(col,vec3(.75,.95,.9),rim);gl_FragColor=vec4(col,max(max(.1,e.a*.9),rim*.7));}`})};
  let CG=null;const clearGlassMat=()=>CG||(CG=new T.ShaderMaterial({uniforms:{uRes:U.uRes,uSnap:{value:1}},side:T.DoubleSide,transparent:true,depthWrite:false,vertexShader:VS,fragmentShader:`varying vec3 vW;void main(){float g=step(.93,.5+.5*sin((vW.x+vW.y*1.7+vW.z)*3.));gl_FragColor=vec4(vec3(.55,.75,.95)*(.9+.3*g),.07+.09*g);}`}));
- const ring=(x,z,hx)=>{const m=new T.Mesh(new T.RingGeometry(1.1,1.7,8),new T.MeshBasicMaterial({color:hx,transparent:true,opacity:.8,fog:false,side:T.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4}));m.rotation.x=-Math.PI/2;m.position.set(x,GY+.35,z);sc.add(m);return m};
- const mkPortal=(e,x,z,sx,sz,hd,col)=>({id:e.id,to:e.to,arrive:e.arrive,ask:e.ask,x,z,sx,sz,hd,sup:0,mk:ring(x,z,col)});
+ const mkPortal=(e,x,z,sx,sz,hd,col)=>({id:e.id,to:e.to,arrive:e.arrive,ask:e.ask,x,z,sx,sz,hd,sup:0});
  async function room(id){if(RM[id])return RM[id];const c=MAPS[id];if(c.inworld&&INTM[c.inworld]&&doorFrame(c.doorMk,c.inworld))return RM[id]=inRoom(id,c);if(!c.size){console.error('[rooms] "'+id+'" has no in-world interior: expected a '+(c.inworld||'INT_*')+' group and a '+(c.doorMk||'DOOR_*')+' marker in the world GLB');return null}const ox=1500+Object.keys(MAPS).indexOf(id)*120,[w,d]=c.size,h=8,x0=ox-w/2,x1=ox+w/2,z0=-d/2,z1=d/2;
   const bx=(x,y,z,sx,sy,sz,m,solid=1)=>{const o=new T.Mesh(new T.BoxGeometry(sx,sy,sz),m);o.position.set(x,GY+y,z);o.updateMatrixWorld();sc.add(o);if(solid)coll.push(o);return o},wm=mat(c.wall,0,0,0,0,1,c.tile);
   ground.push(bx(ox,-.5,0,w,1,d,mat(c.floor,0,0,2,0,0),0));bx(ox,h+.5,0,w,1,d,mat([.12,.12,.15],0,0,0,0,1,6),0);
@@ -654,7 +653,7 @@ return CLs.map(c=>[c.x,c.y,c.z,c.lantern?1:0]);
  const doors=[];
  spots.forEach(sp=>{const key=sp.n.toLowerCase().replace(/ /g,''),c0=DOORS[key],f=c0&&face(sp.b);if(!f)return;const b=sp.b;
   (c0.multi||[{...c0,t:.5}]).forEach((c,i)=>{const al=f.a==='x'?b.min.z+(b.max.z-b.min.z)*c.t:b.min.x+(b.max.x-b.min.x)*c.t,o=f.p+f.s*2.8,x=f.a==='x'?o:al,z=f.a==='x'?al:o;
-   doors.push({key:key+i,c,x,z,nx:f.a==='x'?f.s:0,nz:f.a==='z'?f.s:0,mk:ring(x,z,c.closed?0x556070:c.color),sup:0})})});
+   doors.push({key:key+i,c,x,z,nx:f.a==='x'?f.s:0,nz:f.a==='z'?f.s:0,sup:0})})});
  // ===== markers straight from the map GLB: DOOR_ empties, CAM_ cameras, HOP_ empties, INT_ interiors (built in place, shown only while inside)
  const WM=window.__WORLD,MK={doors:{},cams:[],hops:[]};
  {WM.updateMatrixWorld(true);WM.traverse(o=>{if(o.isCamera&&/^CAM_/i.test(o.name))MK.cams.push({n:o.name,p:o.getWorldPosition(V(0,0,0)),q:o.getWorldQuaternion(new T.Quaternion()),f:o.fov});
@@ -663,7 +662,7 @@ return CLs.map(c=>[c.x,c.y,c.z,c.lantern?1:0]);
  const doorFrame=(dn,inn)=>{const p=MK.doors[dn],I=WM.getObjectByName(inn);if(!p||!I)return null;const bb=new T.Box3().setFromObject(I),w=[[Math.abs(p.x-bb.min.x),-1,0],[Math.abs(p.x-bb.max.x),1,0],[Math.abs(p.z-bb.min.z),0,-1],[Math.abs(p.z-bb.max.z),0,1]].sort((a,b)=>a[0]-b[0])[0];return{p,bb,nx:w[1],nz:w[2]}}; // the door sits on the wall of the interior's box it is closest to; nx,nz = that wall's outward direction
  const DOORW={laundromat:{dm:'DOOR_Laund_G',int:'INT_Laundromat'},diner:{dm:'DOOR_Diner_dbl_G',int:'INT_Diner'},gasstation:{dm:'DOOR_Gas_G',int:'INT_GasStation'},bar:{dm:'DOOR_Bar',int:'INT_Bar'},videorental:{dm:'DOOR_Video_G',int:'INT_VideoRental'},radiostation:{dm:'DOOR_RadioStation',int:'INT_RadioStation'},apartments1:{dm:'DOOR_Apt',int:'INT_Lobby'}}; // (the lobby's glass double doors get no ring: she only goes in there by cutscene)
  for(const k in DOORW){const f=doorFrame(DOORW[k].dm,DOORW[k].int),c=DOORS[k];if(!f||!c)continue;const x=f.p.x+f.nx*2.8,z=f.p.z+f.nz*2.8;
-  doors.push({key:k+'W',c:{...c,map:c.map||k,arrive:c.arrive||'door'},x,z,nx:f.nx,nz:f.nz,mk:ring(x,z,c.color),sup:0})}
+  doors.push({key:k+'W',c:{...c,map:c.map||k,arrive:c.arrive||'door'},x,z,nx:f.nx,nz:f.nz,sup:0})}
  const AMB_OUT=.75; // how bright interiors look from the street
  function inRoom(id,c){const lob=(c.lobby&&INTM[c.lobby])||[],ms=INTM[c.inworld].concat(lob),f=doorFrame(c.doorMk,c.inworld),bb=f.bb,fy=c.fy!==undefined?c.fy:bb.min.y,ground0=[],coll0=[],dl=[]; // fy: first-floor height when the lowest geometry sits below the real floor
   // eDoors: doors stay closed and solid; OPEN fades Aika through. Finds 'Door' meshes, plus the upright door-sized faces inside InteriorDoors
@@ -700,9 +699,9 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
    lts=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b],i)=>({p:V(cx+a*hx,fy+5.2,cz+b*hz),c:new T.Color(L[i][3]),i:L[i][4]}));
   lts.push({p:V(bb.min.x+2,fy+3.5,cz),c:new T.Color(c.neon),i:1});
   if(!c.sealed&&!c.noGlow)for(const dz of[-6,6])lights.push({p:V(f.p.x+f.nx*7+(f.nz?dz:0),fy+3,f.p.z+f.nz*7+(f.nx?dz:0)),c:new T.Color(L[0][3]),i:.3}); // glow from the windows onto the sidewalk (town lights)
-  const oo=c.inOff||[0,0],mkp=(e,x,z,sx,sz,h0,y)=>{const p=mkPortal(e,x,z,sx,sz,h0,c.neon);p.y=y;p.mk.position.y=y+.35;p.mk.visible=false;return p}, // portal = ring + arrival point (the ring stays hidden until you're inside)
+  const oo=c.inOff||[0,0],mkp=(e,x,z,sx,sz,h0,y)=>{const p=mkPortal(e,x,z,sx,sz,h0,c.neon);p.y=y;return p}, // portal = doorway + arrival point
    pts=c.wPortals?c.wPortals.map(e=>mkp(e,e.at[0],e.at[1],e.sp[0],e.sp[1],Math.atan2(e.hd[0],e.hd[1]),e.y!==undefined?e.y:fy)):[mkp({id:'door',to:'town',ask:'Head back out?'},f.p.x-f.nx*1.9+oo[0],f.p.z-f.nz*1.9+oo[1],f.p.x-f.nx*3.6+oo[0],f.p.z-f.nz*3.6+oo[1],Math.atan2(-f.nx,-f.nz),fy)], // wPortals = explicit list; otherwise one portal just inside the street door (inOff nudges it along the wall)
-   spawns={},acts=[],onArrive={},rings=pts.map(p=>p.mk);let elev=null;
+   spawns={},acts=[],onArrive={};let elev=null;
   if(c.doors3){ // hand-placed doors: box = where the OPEN prompt shows, a/b = [x,z] landing spot on each side
     for(const d of c.doors3)acts.push({x:(d.box[0]+d.box[1])/2,z:(d.box[2]+d.box[3])/2,y:-.4,box:{x0:d.box[0],x1:d.box[1],z0:d.box[2],z1:d.box[3]},label:'OPEN',run:async()=>{
       const i=d.ax==='x'?0:1,mid=(d.box[i*2]+d.box[i*2+1])/2,far=P[d.ax]>mid?d.a:d.b;busy=1;await fade(1);
@@ -716,10 +715,9 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
      pL=pivot(dL,bL),pR=pivot(dR,bR),pB=(()=>{const g=new T.Group();sc.add(g);g.updateMatrixWorld(true);bx.updateWorldMatrix(true,false);g.attach(bx);return g})();
     elev={t:0,target:0,dy:0,inX:E.in[0],inZ:E.in[1],outX:E.front[0],outZ:E.front[1],
      fn:(sv,dy,closed)=>{pL.scale[ax]=sv;pR.scale[ax]=sv;pL.position.y=pR.position.y=pB.position.y=dy;for(const o of[dL,dR]){const i=coll.indexOf(o);if(closed&&i<0)coll.push(o);else if(!closed&&i>=0)coll.splice(i,1)}}}; // doors only block while (nearly) closed
-    const er=ring(E.front[0],E.front[1],0x33ffe0);er.position.y=fy+.35;er.visible=false;rings.push(er);
     acts.push({x:E.front[0],z:E.front[1],label:'ELEVATOR',run:()=>rideUp()});onArrive.elevator=()=>elevatorArrive()}}
   if(c.elevArrive)onArrive.elevator=()=>{ding();shake=.6;stepIn(2.2)}; // arriving from the lift (apartment side): chime, a little rumble, step forward
-  const on=v=>{ms.forEach(o=>{o.material.polygonOffset=v||!o.userData.interior;const u=o.material.uniforms;if(u&&u.uAmb)u.uAmb.value=v?0:AMB_OUT;if(c.sealed||(c.lobby&&!lob.includes(o)&&o!==fmh))o.visible=v});rings.forEach(m=>m.visible=v);(c.hide||[]).forEach(nm=>{const h=window.__WORLD.getObjectByName(nm);if(h)h.visible=!v});
+  const on=v=>{ms.forEach(o=>{o.material.polygonOffset=v||!o.userData.interior;const u=o.material.uniforms;if(u&&u.uAmb)u.uAmb.value=v?0:AMB_OUT;if(c.sealed||(c.lobby&&!lob.includes(o)&&o!==fmh))o.visible=v});(c.hide||[]).forEach(nm=>{const h=window.__WORLD.getObjectByName(nm);if(h)h.visible=!v});
    if(v){ground0.forEach(o=>ground.push(o));coll0.forEach(o=>coll.push(o))}else for(const[a,b]of[[ground,ground0],[coll,coll0]])b.forEach(o=>{const i=a.indexOf(o);if(i>=0)a.splice(i,1)})};
   ms.forEach(o=>{o.userData.interior=c.inworld!=='INT_Diner';o.material.polygonOffset=!o.userData.interior /* diner floor needs its offset from outside too */});
   if(c.lobby)ms.forEach(o=>{if(!lob.includes(o)&&o!==fmh)o.visible=false}); // from the street only the lobby (and its floor) is drawn
@@ -914,7 +912,6 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
  const HOPS=[];
  MK.hops.forEach(h=>{const S=WM.getObjectByName('LOC_SkatePark');if(!S)return;const b=new T.Box3().setFromObject(S),e=[[h.p.x-b.min.x,-1,0],[b.max.x-h.p.x,1,0],[h.p.z-b.min.z,0,-1],[b.max.z-h.p.z,0,1]].sort((a,c)=>a[0]-c[0])[0],nx=e[1],nz=e[2]; // nx,nz = which way is "outside" the fence
   const ask='Hop the fence?';HOPS.push({x:h.p.x+nx*3,z:h.p.z+nz*3,to:[h.p.x-nx*5,h.p.z-nz*5],ask},{x:h.p.x-nx*3,z:h.p.z-nz*3,to:[h.p.x+nx*5,h.p.z+nz*5],ask})});
- HOPS.forEach(h=>ring(h.x,h.z,0x33ffe0)); // same ring as the doors
  const note=async s=>{for(const l of(Array.isArray(s)?s:[s])){const ms=1500+l.length*45;toast(l,ms);await new Promise(r=>setTimeout(r,ms+150))}};
  let actLatch=null,actLatchT=0; // keeps the prompt armed for a moment after she rolls past
  function actTarget(){if(window.SEAT&&!Dlg.open&&!busy)return{k:'act',o:window.SEAT,label:window.SEAT.label}; /* seated: the only action is getting up, and movement stays locked */
