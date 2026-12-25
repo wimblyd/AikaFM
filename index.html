@@ -772,6 +772,10 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
   async function sitStudio(){const p0=P.clone(),h0=hd,y=-.4,[sx,sz]=STUDIO.seat,c=STUDIO.cam;
    await fd(1);spd=0;P.set(sx,P.y,sz);hd=STUDIO.face;PS.name='sit';PS.tgt=1;PS.k=1;camTo([sx+c[0],y+c[1],sz+c[2]],[sx,y+1.8,sz]);await fd(0);
    await say(STUDIO.lines);
+   // ---- handoff: save everything, go do the shift in radio.html, come back here
+   if(S.flags.shiftDay!==S.day&&await Dlg.choice('Start the shift?',['Go live','Not yet'])===0){const A=window.AIKA;
+    localStorage.removeItem('aika_radio_out');localStorage.aika_radio_in=JSON.stringify({day:S.day,flags:S.flags,back:{slept:S.slept,nightT:S.nightT,nightLimit:S.nightLimit,tonight:A.tonight,...A.where(),p:[p0.x,p0.y,p0.z],hd:h0}});
+    await fd(1);location.href='radio.html';return}
    // she stays seated until GET UP is used (minigames go here later). The short wait stops the key that closed the text from also standing her up
    await sleep(300);await new Promise(res=>{window.SEAT={label:'GET UP',run:()=>{window.SEAT=null;res()}}});
    await fd(1);PS.tgt=0;PS.k=0;EC.on=0;P.copy(p0);hd=h0;await fd(0)}
@@ -909,7 +913,12 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
    for(const d of doors){const q=Math.hypot(P.x-d.x,P.z-d.z);if(!ACTIVATE&&q<3.2&&!d.sup){d.sup=1;handle(d);return}if(q>7)d.sup=0}
    for(const z of zones){if(inZ(z,0)&&!z.sup){z.sup=1;note(z.say);return}if(!inZ(z,8))z.sup=0}}
   else{const r=RM[cur];for(const p of r.portals){const q=Math.hypot(P.x-p.x,P.z-p.z),dy=Math.abs(P.y-(p.y===undefined?GY:p.y));if(q<2.1&&dy<4&&!p.sup&&!(ACTIVATE&&p.ask)){p.sup=1;usePortal(p);return}if(q>3.2||dy>=4)p.sup=0}}}
- window.AIKA={Dlg,go,doors,DOORS,MAPS,tonight,room,newNight(){for(const k in tonight)delete tonight[k]}};
+ setTimeout(async()=>{ // ---- coming back from a shift
+  let i,o;try{i=JSON.parse(localStorage.aika_radio_in);o=JSON.parse(localStorage.aika_radio_out)}catch(e){return}
+  if(!i||!i.back||!o)return;localStorage.removeItem('aika_radio_in');localStorage.removeItem('aika_radio_out');
+  const b=i.back,S=window.AIKA_STATE;Object.assign(S,{day:i.day,slept:b.slept,nightT:b.nightT,nightLimit:b.nightLimit});Object.assign(S.flags,i.flags,{shiftDay:i.day,lastShift:o.score});Object.assign(tonight,b.tonight);
+  lastDoor=doors[b.door]||doors[0];await go(b.room,lastDoor);P.set(...b.p);hd=b.hd},300);
+ window.AIKA={where:()=>({room:cur,door:doors.indexOf(lastDoor)}),Dlg,go,doors,DOORS,MAPS,tonight,room,newNight(){for(const k in tonight)delete tonight[k]}};
  let shake=0;
  let hd=0,spd=0,vy=0,tm=0,first=true,last=performance.now();
  // wall(): nearest wall in a direction (3 rays x 2 heights). Returns perpendicular distance + horizontal surface normal facing us
