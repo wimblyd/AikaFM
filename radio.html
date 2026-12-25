@@ -11,7 +11,7 @@ let IN={day:1,flags:{}};try{Object.assign(IN,JSON.parse(localStorage.aika_radio_
 const rd=new T.WebGLRenderer(),sc=new T.Scene(),cam=new T.PerspectiveCamera(62,1,.05,50);document.body.prepend(rd.domElement);
 const rs=()=>{const h=360,w=Math.round(h*innerWidth/innerHeight);rd.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()};addEventListener('resize',rs);rs();
 sc.add(new T.HemisphereLight(0xffd9c0,0x30284a,.9));const pl=new T.PointLight(0xffc080,.6,8);pl.position.set(-.8,2.2,1.8);sc.add(pl);
-const EYE=V(-1.4,1.4,1.88),VIEW={desk:[EYE,V(-2.19,.92,1.85)],board:[V(-1.72,1.42,1.86),V(-2.08,.86,1.78)],screen:[V(-1.7,1.14,1.88),V(-2.19,.98,1.88)]},O={},look=V(0,0,0);
+const EYE=V(-1.4,1.4,1.88),VIEW={desk:[EYE,V(-2.19,.92,1.85)],board:[V(-1.72,1.42,1.86),V(-2.08,.86,1.78)],screen:[V(-1.7,1.14,1.88),V(-2.19,.98,1.88)],tune:[V(-1.66,1.38,1.84),V(-2.12,.9,1.78)]},O={},look=V(0,0,0);
 let view='desk',turn=0,mode='talk',onAir=false,mic=1,dip=0,t0=0,seq=[],at=0,lit=[],score={mic:0,intro:0,memory:0},si=0,li=0;
 const cv=document.createElement('canvas');cv.width=256;cv.height=64;const g=cv.getContext('2d'),tex=new T.CanvasTexture(cv);tex.flipY=false;tex.magFilter=T.NearestFilter;
 const sting=new Audio('assets/audio/hlo-sting.mp3');
@@ -21,7 +21,8 @@ const SHIFT=[
  {talk:[[S,'Okay girlface, just like we practiced!'],[A,"But this time, it's for real, Shel!"],[S,"Yupppp. Just don't think about that part!"]]},
  {talk:[[S,'Mic 1 is a little noisy?'],[A,'You want 2 or 3?'],[S,'Switch to 3 for me?']],game:'mic',done:[S,'Much better!']},
  {talk:[[S,'Ready babes? hot in 5... 4... 3...']],game:'intro',done:[A,"Hey there Night Owls, you're listening to"]},
- {talk:[[A,"This is the B-Sides, and I'm your host Aika."],[S,"(queing you in, just follow my lead I'll light 'em for ya!)"]],game:'memory',done:[A,"Wherever tonight is taking you, we've got the soundtrack."]}];
+ {talk:[[A,"This is the B-Sides, and I'm your host Aika."],[S,"(queing you in, just follow my lead I'll light 'em for ya!)"]],game:'memory',done:[A,"Wherever tonight is taking you, we've got the soundtrack."]},
+ {talk:[[S,'(You got wow, but also flutter)'],[A,'(On it!)']],game:'tune',done:[S,'Perfecto~']}];
 const say=(who,text)=>{$('d').textContent=who?who+': '+text:text;$('d').style.display=text?'':'none'};
 function line(){const s=SHIFT[si];say(...s.talk[li])}
 function next(){const s=SHIFT[si];
@@ -32,8 +33,22 @@ function step(){li=0;view='desk';if(++si<SHIFT.length){mode='talk';return line()
 function start(m){mode=m;turn=0;
  if(m==='mic'){view='board';mic=1;say('','')}
  if(m==='intro'){view='screen';t0=performance.now();say('','')}
+ if(m==='tune'){view='tune';tune();say('','')}
  if(m==='memory'){view='board';play()}}
 function win(){mode='after';const d=SHIFT[si].done;say(...d);if(SHIFT[si].game==='intro'){onAir=true;sting.play().catch(()=>{})}}
+// ---- wave tuning: three knobs, three scopes. Each phase wraps round in 20 clicks; Bálsamo wobbles until all three line up
+const GOAL=[4,13,8],ph=[0,0,0];let pick=0,locked=0,ac,song,lp,vol;
+const off=i=>{const d=Math.abs(ph[i]-GOAL[i]);return Math.min(d,20-d)/10}; // 0 = lined up, 1 = as far out as it gets
+function tune(){GOAL.forEach((t,i)=>ph[i]=(t+5+Math.floor(Math.random()*11))%20);pick=0;locked=0;if(ac)return;
+ ac=new AudioContext();fetch('assets/audio/balsamo.mp3').then(r=>r.arrayBuffer()).then(b=>ac.decodeAudioData(b)).then(buf=>{song=ac.createBufferSource();song.buffer=buf;song.loop=true;
+  lp=ac.createBiquadFilter();lp.type='lowpass';vol=ac.createGain();vol.gain.value=.7;song.connect(lp).connect(vol).connect(ac.destination);song.start()}).catch(e=>console.warn('[balsamo]',e))}
+function nudge(i,n){if(mode!=='tune')return;pick=i;ph[i]=(ph[i]+n+20)%20;touch('BOARD_Knob'+(i+1))}
+function radio(dt,now){if(ac&&ac.state==='suspended')ac.resume();const e=(off(0)+off(1)+off(2))/3;
+ if(song){song.playbackRate.value=1+e*(.07*Math.sin(now/420)+.025*Math.sin(now/37));lp.frequency.value=16000*Math.pow(.05,e)}
+ for(let i=0;i<3;i++){const k=O['BOARD_Knob'+(i+1)];k.rotation.y=-ph[i]/20*Math.PI*2;meshes(k).forEach(m=>m.material.emissive.setScalar(mode==='tune'&&i===pick?.18:0))}
+ if(mode==='tune'){locked=e===0?locked+dt:0;if(locked>.8){view='desk';win()}}}
+function scopes(now){const wave=(i,p,c,w)=>{g.strokeStyle=c;g.lineWidth=w;g.beginPath();for(let x=4;x<=80;x+=2)g.lineTo(i*85+x,32+18*Math.sin(x/76*12.566+p/20*6.283+now/300));g.stroke()};
+ for(let i=0;i<3;i++){g.strokeStyle=i===pick?'#6fe':'#1d4a44';g.lineWidth=2;g.strokeRect(i*85+2,4,81,56);wave(i,GOAL[i],'#2b6b62',5);wave(i,ph[i],off(i)?'#f86':'#6f8',2)}g.lineWidth=1}
 const wait=ms=>new Promise(r=>setTimeout(r,ms)),flash=async(i,ms)=>{lit[i]=1;await wait(ms);lit[i]=0};
 async function play(){mode='watch';seq=[2,4,4];at=0;say(S,'Watch the pads…');await wait(700);for(const i of seq){await flash(i,500);await wait(200)}mode='memory';say('','')}
 function pad(i){if(mode!=='memory')return;touch('BOARD_Pad'+(i+1));flash(i,200);if(i!==seq[at]){score.memory++;mode='watch';say(S,'Whoops! One more time.');return void wait(900).then(play)}if(++at===seq.length)win()}
@@ -41,11 +56,13 @@ function press(){if(mode==='intro'){const x=needle();if(Math.abs(x-.5)<.1){view=
 function flip(){dip=performance.now();touch('BOARD_MicSwitch');if(++mic===3){mode='wait';setTimeout(()=>{view='desk';win()},600)}}
 const needle=()=>{const p=(performance.now()-t0)/1000%2;return p<1?p:2-p};
 addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();if(!e.repeat)press()}const n=+e.key;if(n>=1&&n<=6)pad(n-1);
+ if(mode==='tune'){if(n>=1&&n<=3)pick=n-1;if(e.code==='Tab'){e.preventDefault();pick=(pick+1)%3}if(e.code==='KeyA'||e.code==='ArrowLeft')nudge(pick,-1);if(e.code==='KeyD'||e.code==='ArrowRight')nudge(pick,1)}
  if(mode==='talk'||mode==='after'||mode==='end'){if(e.code==='KeyA'||e.code==='ArrowLeft')turn=Math.max(-1,turn-1);if(e.code==='KeyD'||e.code==='ArrowRight')turn=Math.min(2,turn+1)}});
 
 const rc=new T.Raycaster();
 addEventListener('pointerdown',e=>{if(!O.BOARD_Pad1)return;rc.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam);
  if(mode==='memory'){for(let i=0;i<6;i++)if(rc.intersectObject(O['BOARD_Pad'+(i+1)],true).length)return pad(i);return}
+ if(mode==='tune'){for(let i=0;i<3;i++)if(rc.intersectObject(O['BOARD_Knob'+(i+1)],true).length)return nudge(i,e.button===2?-1:1);return}
  if(mode==='mic'){if(rc.intersectObject(O.BOARD_MicSwitch,true).length)flip();return}press()});
 // ---- Aika's right forearm, borrowed from aika.glb. REST = where her hand waits; ELBOW = where the arm comes from
 const REST=V(-1.86,.91,1.5),ELBOW=V(-1.46,1.02,1.5),hand=new T.Group(),aim=REST.clone();let reach=0;
@@ -56,6 +73,8 @@ new T.GLTFLoader().load('assets/aika.glb',f=>{f.scene.updateMatrixWorld(true);co
 function touch(name){O[name].getWorldPosition(aim);aim.y+=.025;reach=performance.now()+350}
 function moveHand(dt,now){hand.position.lerp(now<reach?aim:REST,1-Math.exp(-dt*18));const d=ELBOW.clone().sub(hand.position),len=d.length();
  hand.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());hand.scale.set(.068,len/4.6,.068)}
+addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('wheel',e=>nudge(pick,e.deltaY>0?-1:1));
 const meshes=o=>{const a=[];o.traverse(m=>{if(m.isMesh)a.push(m)});return a};
 new T.GLTFLoader().load('assets/radio.glb',f=>{sc.add(f.scene);f.scene.traverse(o=>{O[o.name]=o;if(!o.isMesh)return;const m=o.material,n=new T.MeshLambertMaterial({color:m.color,side:T.DoubleSide});if(m.name==='Window'){n.transparent=true;n.opacity=.2}o.material=n});
  if(O.Chair)O.Chair.visible=false;
@@ -73,7 +92,8 @@ function tick(now){const dt=Math.min(.05,(now-last)/1000);last=now;
  g.fillStyle='#06140f';g.fillRect(0,0,256,64);g.fillStyle=g.strokeStyle='#6fe';g.font='bold 14px monospace';g.textAlign='center';
  if(mode==='mic'||mode==='wait'){g.font='bold 34px monospace';for(let i=1;i<=3;i++){g.fillStyle=i===mic?'#6fe':'#1d4a44';g.fillText(i,i*64,44)}}
  else if(mode==='intro'){g.fillText('STAND BY',128,18);g.fillStyle='#2a5';g.fillRect(103,28,50,28);g.fillStyle='#fff';g.fillRect(needle()*252,24,4,36)}
+ else if(mode==='tune')scopes(now);
  else{g.beginPath();for(let x=0;x<=256;x+=4)g.lineTo(x,40+Math.sin(x/14+now/200)*(onAir?14:3));g.stroke();g.fillText('HLO 90.8 FM',128,16)}
- moveHand(dt,now);
+ radio(dt,now);moveHand(dt,now);
  tex.needsUpdate=true;rd.render(sc,cam)}
 </script>
