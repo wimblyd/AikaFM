@@ -1,7 +1,7 @@
 <!DOCTYPE html><meta charset="utf-8"><title>AIKA:FM – B-Sides</title><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>body{margin:0;overflow:hidden;background:#05060c;color:#bff;font:16px/1.4 "Courier New",monospace;user-select:none}canvas{display:block;width:100vw;height:100vh;image-rendering:pixelated;touch-action:none}
-#d{position:fixed;left:12px;right:12px;bottom:12px;background:#060a10ee;border:2px solid #bff;padding:12px;min-height:44px}#air{position:fixed;top:12px;left:12px;color:#444}#h{position:fixed;top:12px;right:12px;font-size:12px}</style>
-<div id="air">● ON AIR</div><div id="h">A/D look · Space / click continue</div><div id="d">Loading the booth…</div>
+#d{position:fixed;left:12px;right:12px;bottom:12px;background:#060a10ee;border:2px solid #bff;padding:12px;min-height:44px}</style>
+<div id="d">Loading the booth…</div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script>
@@ -12,40 +12,41 @@ const rd=new T.WebGLRenderer(),sc=new T.Scene(),cam=new T.PerspectiveCamera(62,1
 const rs=()=>{const h=360,w=Math.round(h*innerWidth/innerHeight);rd.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()};addEventListener('resize',rs);rs();
 sc.add(new T.HemisphereLight(0xffd9c0,0x30284a,.9));const pl=new T.PointLight(0xffc080,.6,8);pl.position.set(-.8,2.2,1.8);sc.add(pl);
 const EYE=V(-1.4,1.4,1.88),VIEW={desk:[EYE,V(-2.19,.92,1.85)],board:[V(-1.72,1.42,1.86),V(-2.08,.86,1.78)],screen:[V(-1.7,1.14,1.88),V(-2.19,.98,1.88)]},O={},look=V(0,0,0);
-let view='desk',turn=0,mode='talk',onAir=false,held=false,charge=0,t0=0,seq=[],at=0,lit=[],score={mic:0,intro:0,memory:0},si=0,li=0;
+let view='desk',turn=0,mode='talk',onAir=false,mic=1,dip=0,t0=0,seq=[],at=0,lit=[],score={mic:0,intro:0,memory:0},si=0,li=0;
 const cv=document.createElement('canvas');cv.width=256;cv.height=64;const g=cv.getContext('2d'),tex=new T.CanvasTexture(cv);tex.flipY=false;tex.magFilter=T.NearestFilter;
 const sting=new Audio('assets/audio/hlo-sting.mp3');
 // ---- the shift, straight from the Unity scene
 const S='Shelley',A='Aika';
 const SHIFT=[
- {talk:[[S,'Okay girlface, just like we practiced!'],[A,"But this time, it's for real, Tam!"],[S,"Yupppp. Just don't think about that part!"]]},
+ {talk:[[S,'Okay girlface, just like we practiced!'],[A,"But this time, it's for real, Shel!"],[S,"Yupppp. Just don't think about that part!"]]},
  {talk:[[S,'Mic 1 is a little noisy?'],[A,'You want 2 or 3?'],[S,'Switch to 3 for me?']],game:'mic',done:[S,'Much better!']},
  {talk:[[S,'Ready babes? hot in 5... 4... 3...']],game:'intro',done:[A,"Hey there Night Owls, you're listening to"]},
  {talk:[[A,"This is the B-Sides, and I'm your host Aika."],[S,"(queing you in, just follow my lead I'll light 'em for ya!)"]],game:'memory',done:[A,"Wherever tonight is taking you, we've got the soundtrack."]}];
-const say=(who,text)=>$('d').textContent=who?who+': '+text:text;
+const say=(who,text)=>{$('d').textContent=who?who+': '+text:text;$('d').style.display=text?'':'none'};
 function line(){const s=SHIFT[si];say(...s.talk[li])}
 function next(){const s=SHIFT[si];
  if(mode==='talk'){if(++li<s.talk.length)return line();if(s.game)return start(s.game);return step()}
  if(mode==='after')return step()}
 function step(){li=0;view='desk';if(++si<SHIFT.length){mode='talk';return line()}
  mode='end';try{localStorage.aika_radio_out=JSON.stringify({day:IN.day,score})}catch(e){}say('','End of this first test. Misses: intro '+score.intro+', memory '+score.memory+'. Refresh to go again.')}
-function start(m){mode=m;turn=0;charge=0;
- if(m==='mic'){view='board';say('','Hold the red switch (or hold Space).')}
- if(m==='intro'){view='screen';t0=performance.now();say('','Press Space / tap when the needle is in the green.')}
+function start(m){mode=m;turn=0;
+ if(m==='mic'){view='board';mic=1;say('','')}
+ if(m==='intro'){view='screen';t0=performance.now();say('','')}
  if(m==='memory'){view='board';play()}}
-function win(){mode='after';const d=SHIFT[si].done;say(...d);if(SHIFT[si].game==='intro'){onAir=true;$('air').style.color='#f43';sting.play().catch(()=>{})}}
+function win(){mode='after';const d=SHIFT[si].done;say(...d);if(SHIFT[si].game==='intro'){onAir=true;sting.play().catch(()=>{})}}
 const wait=ms=>new Promise(r=>setTimeout(r,ms)),flash=async(i,ms)=>{lit[i]=1;await wait(ms);lit[i]=0};
-async function play(){mode='watch';seq=[2,4,4];at=0;say(S,'Watch the pads…');await wait(700);for(const i of seq){await flash(i,500);await wait(200)}mode='memory';say('','Your turn: click the pads, or keys 1–6.')}
+async function play(){mode='watch';seq=[2,4,4];at=0;say(S,'Watch the pads…');await wait(700);for(const i of seq){await flash(i,500);await wait(200)}mode='memory';say('','')}
 function pad(i){if(mode!=='memory')return;flash(i,200);if(i!==seq[at]){score.memory++;mode='watch';say(S,'Whoops! One more time.');return void wait(900).then(play)}if(++at===seq.length)win()}
-function press(){if(mode==='intro'){const x=needle();if(Math.abs(x-.5)<.1){view='desk';win()}else{score.intro++;say(S,'Not yet, babes!')}}else if(mode==='mic')held=true;else next()}
+function press(){if(mode==='intro'){const x=needle();if(Math.abs(x-.5)<.1){view='desk';win()}else{score.intro++;say(S,'Not yet, babes!')}}else if(mode==='mic')flip();else next()}
+function flip(){dip=performance.now();if(++mic===3){mode='wait';setTimeout(()=>{view='desk';win()},600)}}
 const needle=()=>{const p=(performance.now()-t0)/1000%2;return p<1?p:2-p};
 addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();if(!e.repeat)press()}const n=+e.key;if(n>=1&&n<=6)pad(n-1);
  if(mode==='talk'||mode==='after'||mode==='end'){if(e.code==='KeyA'||e.code==='ArrowLeft')turn=Math.max(-1,turn-1);if(e.code==='KeyD'||e.code==='ArrowRight')turn=Math.min(2,turn+1)}});
-addEventListener('keyup',e=>{if(e.code==='Space')held=false});addEventListener('pointerup',()=>held=false);
+
 const rc=new T.Raycaster();
 addEventListener('pointerdown',e=>{if(!O.BOARD_Pad1)return;rc.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam);
  if(mode==='memory'){for(let i=0;i<6;i++)if(rc.intersectObject(O['BOARD_Pad'+(i+1)],true).length)return pad(i);return}
- if(mode==='mic'){held=rc.intersectObject(O.BOARD_MicSwitch,true).length>0;return}press()});
+ if(mode==='mic'){if(rc.intersectObject(O.BOARD_MicSwitch,true).length)flip();return}press()});
 const meshes=o=>{const a=[];o.traverse(m=>{if(m.isMesh)a.push(m)});return a};
 new T.GLTFLoader().load('assets/radio.glb',f=>{sc.add(f.scene);f.scene.traverse(o=>{O[o.name]=o;if(!o.isMesh)return;const m=o.material,n=new T.MeshLambertMaterial({color:m.color,side:T.DoubleSide});if(m.name==='Window'){n.transparent=true;n.opacity=.2}o.material=n});
  if(O.Chair)O.Chair.visible=false;
@@ -57,11 +58,11 @@ new T.GLTFLoader().load('assets/radio.glb',f=>{sc.add(f.scene);f.scene.traverse(
 let last=0;
 function tick(now){const dt=Math.min(.05,(now-last)/1000);last=now;
  const v=VIEW[turn?'L'+turn:view]||VIEW.desk,k=1-Math.exp(-dt*6);cam.position.lerp(v[0],k);look.lerp(v[1],k);cam.lookAt(look);
- if(mode==='mic'){charge=Math.max(0,Math.min(1,charge+dt*(held?1.2:-.5)));if(charge>=1){held=false;view='desk';win()}}
- O.BOARD_MicSwitch.position.y=O.BOARD_MicSwitch.userData.y-(held?.006:0);
+ O.BOARD_MicSwitch.position.y=O.BOARD_MicSwitch.userData.y-(now-dip<150?.006:0);
+ meshes(O.OnAirSign).forEach(m=>{const c=m.material;c.emissive.copy(c.color).multiplyScalar(onAir?.9:0)});
  for(let i=0;i<6;i++)meshes(O['BOARD_Pad'+(i+1)]).forEach(m=>{const c=m.material;c.emissive.copy(c.color).multiplyScalar(lit[i]?1.2:.05)});
  g.fillStyle='#06140f';g.fillRect(0,0,256,64);g.fillStyle=g.strokeStyle='#6fe';g.font='bold 14px monospace';g.textAlign='center';
- if(mode==='mic'){g.fillText('MIC 3',128,20);g.strokeRect(28,32,200,18);g.fillRect(30,34,196*charge,14)}
+ if(mode==='mic'||mode==='wait'){g.font='bold 34px monospace';for(let i=1;i<=3;i++){g.fillStyle=i===mic?'#6fe':'#1d4a44';g.fillText(i,i*64,44)}}
  else if(mode==='intro'){g.fillText('STAND BY',128,18);g.fillStyle='#2a5';g.fillRect(103,28,50,28);g.fillStyle='#fff';g.fillRect(needle()*252,24,4,36)}
  else{g.beginPath();for(let x=0;x<=256;x+=4)g.lineTo(x,40+Math.sin(x/14+now/200)*(onAir?14:3));g.stroke();g.fillText('HLO 90.8 FM',128,16)}
  tex.needsUpdate=true;rd.render(sc,cam)}
