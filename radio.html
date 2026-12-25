@@ -30,7 +30,8 @@ function next(){const s=SHIFT[si];
  if(mode==='talk'){if(++li<s.talk.length)return line();if(s.game)return start(s.game);return step()}
  if(mode==='after')return step()}
 function step(){li=0;view='desk';if(++si<SHIFT.length){mode='talk';return line()}
- mode='end';try{localStorage.aika_radio_out=JSON.stringify({day:IN.day,score})}catch(e){}say('','End of this first test. Misses: intro '+score.intro+', memory '+score.memory+'. Refresh to go again.')}
+ mode='end';try{localStorage.aika_radio_out=JSON.stringify({day:IN.day,score})}catch(e){}
+ if(IN.back){say('','');document.body.style.transition='opacity 1.2s';setTimeout(()=>document.body.style.opacity=0,1500);setTimeout(()=>location.href='index.html',2800);return}say('','End of this first test. Misses: intro '+score.intro+', memory '+score.memory+'. Refresh to go again.')}
 function start(m){mode=m;turn=0;
  if(m==='mic'){view='board';mic=1;say('','')}
  if(m==='intro'){view='screen';t0=performance.now();say('','')}
