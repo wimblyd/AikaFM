@@ -1,4 +1,5 @@
 <!DOCTYPE html><meta charset="utf-8"><title>AIKA:FM – B-Sides</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bitcount+Single&display=swap">
 <style>body{margin:0;overflow:hidden;background:#05060c;color:#bff;font:16px/1.4 "Courier New",monospace;user-select:none}canvas{display:block;width:100vw;height:100vh;image-rendering:pixelated;touch-action:none}
 #d{position:fixed;left:12px;right:12px;bottom:12px;background:#060a10ee;border:2px solid #bff;padding:12px;min-height:44px}</style>
 <div id="d">Loading the booth…</div>
@@ -75,19 +76,26 @@ function moveHand(dt,now){hand.position.lerp(now<reach?aim:REST,1-Math.exp(-dt*1
  hand.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());hand.scale.set(.068,len/4.6,.068)}
 addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('wheel',e=>nudge(pick,e.deltaY>0?-1:1));
+// ---- the ON AIR lettering: drawn on a canvas, hung just in front of the sign
+const oc=document.createElement('canvas');oc.width=288;oc.height=128;const ox=oc.getContext('2d'),oTex=new T.CanvasTexture(oc);oTex.magFilter=T.NearestFilter;let drawn='';
+document.fonts.load('72px "Bitcount Single"').then(()=>drawn='').catch(()=>{});
+function onAirSign(){const k=String(onAir);if(k===drawn)return;drawn=k;ox.fillStyle=onAir?'#c8141c':'#2a0c10';ox.fillRect(0,0,288,128);
+ ox.strokeStyle=ox.fillStyle=onAir?'#fff4e0':'#6a3438';ox.lineWidth=6;ox.strokeRect(8,8,272,112);ox.font='72px "Bitcount Single",monospace';ox.textAlign='center';ox.textBaseline='middle';ox.fillText('ON AIR',144,66,250);oTex.needsUpdate=true}
 const meshes=o=>{const a=[];o.traverse(m=>{if(m.isMesh)a.push(m)});return a};
 new T.GLTFLoader().load('assets/radio.glb',f=>{sc.add(f.scene);f.scene.traverse(o=>{O[o.name]=o;if(!o.isMesh)return;const m=o.material,n=new T.MeshLambertMaterial({color:m.color,side:T.DoubleSide});if(m.name==='Window'){n.transparent=true;n.opacity=.2}o.material=n});
  if(O.Chair)O.Chair.visible=false;
  meshes(O.SCREEN_Main).forEach(m=>m.material=new T.MeshBasicMaterial({map:tex,side:T.DoubleSide}));
  if(O.DECO_ScreenBezel)O.DECO_ScreenBezel.position.x-=.004;
  for(const[k,n]of[['L1','LOOK_Mixer'],['L-1','LOOK_Tables'],['L2','LOOK_Carts']])if(O[n])VIEW[k]=[EYE,O[n].getWorldPosition(V(0,0,0))];
+ if(O.OnAirSign){const b=new T.Box3().setFromObject(O.OnAirSign),p=new T.Mesh(new T.PlaneGeometry(b.max.z-b.min.z,b.max.y-b.min.y),new T.MeshBasicMaterial({map:oTex}));
+  b.getCenter(p.position);p.position.x=b.max.x+.003;p.rotation.y=Math.PI/2;sc.add(p)}
  O.BOARD_MicSwitch.userData.y=O.BOARD_MicSwitch.position.y;
  cam.position.copy(EYE);look.copy(VIEW.desk[1]);line();rd.setAnimationLoop(tick)},undefined,()=>say('','Could not load assets/radio.glb (run this from the same local server as the game).'));
 let last=0;
 function tick(now){const dt=Math.min(.05,(now-last)/1000);last=now;
  const v=VIEW[turn?'L'+turn:view]||VIEW.desk,k=1-Math.exp(-dt*6);cam.position.lerp(v[0],k);look.lerp(v[1],k);cam.lookAt(look);
  O.BOARD_MicSwitch.position.y=O.BOARD_MicSwitch.userData.y-(now-dip<150?.006:0);
- meshes(O.OnAirSign).forEach(m=>{const c=m.material;c.emissive.copy(c.color).multiplyScalar(onAir?.9:0)});
+ onAirSign();
  for(let i=0;i<6;i++)meshes(O['BOARD_Pad'+(i+1)]).forEach(m=>{const c=m.material;c.emissive.copy(c.color).multiplyScalar(lit[i]?1.2:.05)});
  g.fillStyle='#06140f';g.fillRect(0,0,256,64);g.fillStyle=g.strokeStyle='#6fe';g.font='bold 14px monospace';g.textAlign='center';
  if(mode==='mic'||mode==='wait'){g.font='bold 34px monospace';for(let i=1;i<=3;i++){g.fillStyle=i===mic?'#6fe':'#1d4a44';g.fillText(i,i*64,44)}}
