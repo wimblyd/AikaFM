@@ -36,9 +36,9 @@ function start(m){mode=m;turn=0;
 function win(){mode='after';const d=SHIFT[si].done;say(...d);if(SHIFT[si].game==='intro'){onAir=true;sting.play().catch(()=>{})}}
 const wait=ms=>new Promise(r=>setTimeout(r,ms)),flash=async(i,ms)=>{lit[i]=1;await wait(ms);lit[i]=0};
 async function play(){mode='watch';seq=[2,4,4];at=0;say(S,'Watch the pads…');await wait(700);for(const i of seq){await flash(i,500);await wait(200)}mode='memory';say('','')}
-function pad(i){if(mode!=='memory')return;flash(i,200);if(i!==seq[at]){score.memory++;mode='watch';say(S,'Whoops! One more time.');return void wait(900).then(play)}if(++at===seq.length)win()}
+function pad(i){if(mode!=='memory')return;touch('BOARD_Pad'+(i+1));flash(i,200);if(i!==seq[at]){score.memory++;mode='watch';say(S,'Whoops! One more time.');return void wait(900).then(play)}if(++at===seq.length)win()}
 function press(){if(mode==='intro'){const x=needle();if(Math.abs(x-.5)<.1){view='desk';win()}else{score.intro++;say(S,'Not yet, babes!')}}else if(mode==='mic')flip();else next()}
-function flip(){dip=performance.now();if(++mic===3){mode='wait';setTimeout(()=>{view='desk';win()},600)}}
+function flip(){dip=performance.now();touch('BOARD_MicSwitch');if(++mic===3){mode='wait';setTimeout(()=>{view='desk';win()},600)}}
 const needle=()=>{const p=(performance.now()-t0)/1000%2;return p<1?p:2-p};
 addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();if(!e.repeat)press()}const n=+e.key;if(n>=1&&n<=6)pad(n-1);
  if(mode==='talk'||mode==='after'||mode==='end'){if(e.code==='KeyA'||e.code==='ArrowLeft')turn=Math.max(-1,turn-1);if(e.code==='KeyD'||e.code==='ArrowRight')turn=Math.min(2,turn+1)}});
@@ -47,6 +47,15 @@ const rc=new T.Raycaster();
 addEventListener('pointerdown',e=>{if(!O.BOARD_Pad1)return;rc.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam);
  if(mode==='memory'){for(let i=0;i<6;i++)if(rc.intersectObject(O['BOARD_Pad'+(i+1)],true).length)return pad(i);return}
  if(mode==='mic'){if(rc.intersectObject(O.BOARD_MicSwitch,true).length)flip();return}press()});
+// ---- Aika's right forearm, borrowed from aika.glb. REST = where her hand waits; ELBOW = where the arm comes from
+const REST=V(-1.86,.91,1.5),ELBOW=V(-1.46,1.02,1.5),hand=new T.Group(),aim=REST.clone();let reach=0;
+new T.GLTFLoader().load('assets/aika.glb',f=>{f.scene.updateMatrixWorld(true);const a=f.scene.getObjectByName('ArmRight');if(!a)return;
+ a.traverse(m=>{if(!m.isMesh)return;const geo=m.geometry.clone().applyMatrix4(m.matrixWorld);geo.computeBoundingBox();const b=geo.boundingBox;
+  geo.translate(-(b.min.x+b.max.x)/2,-b.min.y,-(b.min.z+b.max.z)/2); // fingertips at the origin, elbow up +y
+  hand.add(new T.Mesh(geo,new T.MeshLambertMaterial({color:m.material.color,side:T.DoubleSide})))});hand.position.copy(REST);sc.add(hand)});
+function touch(name){O[name].getWorldPosition(aim);aim.y+=.025;reach=performance.now()+350}
+function moveHand(dt,now){hand.position.lerp(now<reach?aim:REST,1-Math.exp(-dt*18));const d=ELBOW.clone().sub(hand.position),len=d.length();
+ hand.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());hand.scale.set(.068,len/4.6,.068)}
 const meshes=o=>{const a=[];o.traverse(m=>{if(m.isMesh)a.push(m)});return a};
 new T.GLTFLoader().load('assets/radio.glb',f=>{sc.add(f.scene);f.scene.traverse(o=>{O[o.name]=o;if(!o.isMesh)return;const m=o.material,n=new T.MeshLambertMaterial({color:m.color,side:T.DoubleSide});if(m.name==='Window'){n.transparent=true;n.opacity=.2}o.material=n});
  if(O.Chair)O.Chair.visible=false;
@@ -65,5 +74,6 @@ function tick(now){const dt=Math.min(.05,(now-last)/1000);last=now;
  if(mode==='mic'||mode==='wait'){g.font='bold 34px monospace';for(let i=1;i<=3;i++){g.fillStyle=i===mic?'#6fe':'#1d4a44';g.fillText(i,i*64,44)}}
  else if(mode==='intro'){g.fillText('STAND BY',128,18);g.fillStyle='#2a5';g.fillRect(103,28,50,28);g.fillStyle='#fff';g.fillRect(needle()*252,24,4,36)}
  else{g.beginPath();for(let x=0;x<=256;x+=4)g.lineTo(x,40+Math.sin(x/14+now/200)*(onAir?14:3));g.stroke();g.fillText('HLO 90.8 FM',128,16)}
+ moveHand(dt,now);
  tex.needsUpdate=true;rd.render(sc,cam)}
 </script>
