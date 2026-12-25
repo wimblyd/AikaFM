@@ -702,6 +702,7 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
   const oo=c.inOff||[0,0],mkp=(e,x,z,sx,sz,h0,y)=>{const p=mkPortal(e,x,z,sx,sz,h0,c.neon);p.y=y;return p}, // portal = doorway + arrival point
    pts=c.wPortals?c.wPortals.map(e=>mkp(e,e.at[0],e.at[1],e.sp[0],e.sp[1],Math.atan2(e.hd[0],e.hd[1]),e.y!==undefined?e.y:fy)):[mkp({id:'door',to:'town',ask:'Head back out?'},f.p.x-f.nx*1.9+oo[0],f.p.z-f.nz*1.9+oo[1],f.p.x-f.nx*3.6+oo[0],f.p.z-f.nz*3.6+oo[1],Math.atan2(-f.nx,-f.nz),fy)], // wPortals = explicit list; otherwise one portal just inside the street door (inOff nudges it along the wall)
    spawns={},acts=[],onArrive={};let elev=null;
+  if(!c.wPortals)for(const p of pts){const X=v=>Math.min(Math.max(v,bb.min.x+.9),bb.max.x-.9),Z=v=>Math.min(Math.max(v,bb.min.z+.9),bb.max.z-.9);p.x=X(p.x);p.sx=X(p.sx);p.z=Z(p.z);p.sz=Z(p.sz)} // never put an exit outside the walkable box
   if(c.doors3){ // hand-placed doors: box = where the OPEN prompt shows, a/b = [x,z] landing spot on each side
     for(const d of c.doors3)acts.push({x:(d.box[0]+d.box[1])/2,z:(d.box[2]+d.box[3])/2,y:-.4,box:{x0:d.box[0],x1:d.box[1],z0:d.box[2],z1:d.box[3]},label:'OPEN',run:async()=>{
       const i=d.ax==='x'?0:1,mid=(d.box[i*2]+d.box[i*2+1])/2,far=P[d.ax]>mid?d.a:d.b;busy=1;await fade(1);
@@ -811,8 +812,10 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
   for(const[name,e]of Object.entries(EVENTS)){const o=e.find?e.find():WW.getObjectByName(name);if(!o){console.warn('[events] no object named',name);continue}
    const rid=roomOf(o),R=rid&&RM[rid];if(!R&&!e.town){console.warn('[events]',name,'is not inside a room that exists');continue}
    WW.updateMatrixWorld(true);const bx=new T.Box3().setFromObject(o),c=bx.getCenter(V(0,0,0));
-   (R?(R.acts=R.acts||[]):TOWN).push({x:c.x,z:c.z,y:e.y!==undefined?e.y:R?R.gy:undefined,box:{x0:bx.min.x,x1:bx.max.x,z0:bx.min.z,z1:bx.max.z},label:e.label,
-    run:async()=>{if(running)return;running=1;scripted=1;spd=0;try{if(e.run)await e.run();else await say(typeof e.text==='function'?e.text(S):e.text)}finally{scripted=0;running=0}}});wired.push(name.replace('EVENT_',''))}
+   const spots=R?[bx]:[];if(!R)o.traverse(m=>{if(!m.isMesh)return;const a=m.geometry.attributes.position;for(let i=0;i<a.count;i++){const v=V(a.getX(i),a.getY(i),a.getZ(i)).applyMatrix4(m.matrixWorld);
+     const hit=spots.find(q=>v.x>q.min.x-3&&v.x<q.max.x+3&&v.z>q.min.z-3&&v.z<q.max.z+3);if(hit)hit.expandByPoint(v);else spots.push(new T.Box3(v.clone(),v.clone()))}});
+   for(const bx of spots){const c=bx.getCenter(V(0,0,0));(R?(R.acts=R.acts||[]):TOWN).push({x:c.x,z:c.z,y:e.y!==undefined?e.y:R?R.gy:undefined,box:{x0:bx.min.x,x1:bx.max.x,z0:bx.min.z,z1:bx.max.z},label:e.label,
+    run:async()=>{if(running)return;running=1;scripted=1;spd=0;try{if(e.run)await e.run();else await say(typeof e.text==='function'?e.text(S):e.text)}finally{scripted=0;running=0}}})}wired.push(name.replace('EVENT_',''))}
   // --- patio: slide the left door open, walk out, sit in the lawn chair, come back
   {const R=RM.apartment,I=WW.getObjectByName('INT_Apt');let door=null;if(I)I.traverse(o=>{if(o.isMesh&&o.userData.mn==='patiodoors')door=o});
    const PATIO={slide:2.95 /* how far the pane travels */, seat:[15.8,143.6] /* where she sits: x,z */, face:-.98 /* which way she faces */};
@@ -938,8 +941,8 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
   if(cur==='town'){let b=null,bd=ACT_R+Math.min(10,Math.abs(spd)*.45);
    for(const d of doors){const q=Math.hypot(P.x-d.x,P.z-d.z);if(q<bd){bd=q;b={k:'door',o:d,label:d.c.closed?'LOOK':'ENTER'}}}
    for(const h of HOPS){const q=Math.hypot(P.x-h.x,P.z-h.z);if(q<bd&&Math.abs(P.y-GY)<3){bd=q;b={k:'hop',o:h,label:'HOP'}}}
-   for(const a of(window.TOWN_ACTS||[])){const q=Math.hypot(Math.max(a.box.x0-P.x,0,P.x-a.box.x1),Math.max(a.box.z0-P.z,0,P.z-a.box.z1));if(q<bd&&Math.abs(P.y-GY)<3){bd=q;b={k:'act',o:a,label:a.label}}}return b}
-  const r=RM[cur];let b=null,bd=ACT_RP;for(const p of r.portals){if(!p.ask)continue;const q=Math.hypot(P.x-p.x,P.z-p.z),dy=Math.abs(P.y-(p.y===undefined?GY:p.y));if(dy<4&&q<bd){bd=q;b={k:'portal',o:p,label:'EXIT'}}}for(const a of(r.acts||[])){if(a.y!==undefined&&Math.abs(P.y-a.y)>3)continue;const q=a.box?Math.hypot(Math.max(a.box.x0-P.x,0,P.x-a.box.x1),Math.max(a.box.z0-P.z,0,P.z-a.box.z1)):Math.hypot(P.x-a.x,P.z-a.z);if(q<bd){bd=q;b={k:'act',o:a,label:a.label}}}return b}
+   for(const a of(window.TOWN_ACTS||[])){const q=Math.hypot(Math.max(a.box.x0-P.x,0,P.x-a.box.x1),Math.max(a.box.z0-P.z,0,P.z-a.box.z1));if(!b&&q<1.8&&Math.abs(P.y-GY)<3){b={k:'act',o:a,label:a.label}}}return b}
+  const r=RM[cur];let b=null,bd=ACT_RP;for(const p of r.portals){if(!p.ask)continue;const q=Math.hypot(P.x-p.x,P.z-p.z),dy=Math.abs(P.y-(p.y===undefined?GY:p.y));if(dy<4&&q<(p.id==='door'?4.5:ACT_RP)&&(!b||q<bd)){bd=q;b={k:'portal',o:p,label:'EXIT'}}}bd=b?Math.min(bd,ACT_RP):ACT_RP;for(const a of(r.acts||[])){if(a.y!==undefined&&Math.abs(P.y-a.y)>3)continue;const q=a.box?Math.hypot(Math.max(a.box.x0-P.x,0,P.x-a.box.x1),Math.max(a.box.z0-P.z,0,P.z-a.box.z1)):Math.hypot(P.x-a.x,P.z-a.z);if(q<bd){bd=q;b={k:'act',o:a,label:a.label}}}return b}
  function updAct(){const a=actTarget(),b=$('act');if(a){const l='\u25b6 '+a.label;if(b.textContent!==l)b.textContent=l;if(b.style.display!=='block')b.style.display='block'}else if(b.style.display!=='none')b.style.display='none'}
  function act(){const a=actTarget();if(!a)return;actLatch=null;if(a.k==='door')handle(a.o);else if(a.k==='portal')usePortal(a.o);else if(a.k==='act')a.o.run();else hop(a.o)}
  // ===== fence climb: reach (like the mirror stretch) -> two pulls -> mantle -> swing legs over -> drop -> soft landing
