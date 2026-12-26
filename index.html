@@ -40,9 +40,9 @@ if(uSnap>.5)p.xy=floor(p.xy/p.w*uRes+.5)/uRes*p.w;gl_Position=p;}`;
 const FS=`uniform vec3 uCol,uFog;uniform sampler2D uTex;uniform float uExp,uSh;uniform float uWin,uEmit,uTime,uRoad,uAmb,uTile,uBr,uDbg,uTop,uTS;uniform vec4 uL[12];uniform vec3 uC[12];uniform float uCw,uFade;uniform vec4 uFN;uniform vec3 uOff;uniform vec3 uFA,uFB;uniform vec2 uFR;varying vec3 vW;varying vec4 vCw;
 vec3 T(float t,vec2 f){f=fract(f);vec3 tc=texture2D(uTex,(vec2(mod(t,4.),1.-floor(t/4.))+f*.97+.015)/vec2(4.,2.)).rgb;if(uSh>.5)tc=mix(tc,vec3(.66),.85*smoothstep(7.,17.,length(vW-cameraPosition)));return tc;}
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-void main(){if(uFade>.5){/* hole-fade: only fragments inside a tube around the camera->Aika line (and in front of her) dither away; radius uFR = (at Aika, at camera) */
+void main(){if(uFade>0.){/* hole-fade: only fragments inside a tube around the camera->Aika line (and in front of her) dither away; radius uFR = (at Aika, at camera) */
 vec3 fab=uFB-uFA;float fL=max(length(fab),1e-3);vec3 fdr=fab/fL;vec3 frl=vW-uFA;float fs=dot(frl,fdr);
-if(fs<fL-.5){float fr=mix(uFR.y,uFR.x,clamp(fs/fL,0.,1.));float fa=1.-length(frl-fdr*fs)/fr;vec2 fq=mod(floor(gl_FragCoord.xy),2.);float ft=(mod(fq.x*2.+fq.y*3.,4.)+.5)/4.;if(fa>ft)discard;}}
+if(fs<fL-.5){float fr=mix(uFR.y,uFR.x,clamp(fs/fL,0.,1.));float fa=1.-length(frl-fdr*fs)/fr;vec2 fq=mod(floor(gl_FragCoord.xy),2.);float ft=(mod(fq.x*2.+fq.y*3.,4.)+.5)/4.;if(fa*uFade>ft)discard;}}
 vec2 dW=fwidth(vW.xz/1.4);
 vec3 cr=cross(dFdx(vW),dFdy(vW));vec3 n=dot(cr,cr)>1e-10?normalize(cr):vec3(0.,1.,0.);
 vec3 c=uCol*(.8+.4*h(floor((vW.xz-uOff.xz)*1.5)+floor(vW.y*1.5)));vec3 e=vec3(0.);
@@ -884,8 +884,8 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
  // dev: first-person test cam for interiors (C or the 1ST P button): Aika hidden, smaller collision radius, drag the mouse to look
  let FP=false,pit=0,drag=0;const fpOn=()=>FP&&cur!=='town';
  // dev: 3rd person fade test (G or the FADE button): the camera stays back and whatever hides Aika goes see-through
- let FADE=false,faded=[];const fadeOn=()=>FADE&&cur!=='town';
- const fadeToggle=()=>{if(Dlg.open)return;FADE=!FADE;FP=false;first=true;toast('dev: 3rd person fade '+(FADE?(cur==='town'?'ON (kicks in indoors)':'ON'):'OFF'))};
+ let FADE=false;const fading=new Set(),fadeOn=()=>FADE; /* fading = see-through strengths still easing in or out */
+ const fadeToggle=()=>{if(Dlg.open)return;FADE=!FADE;FP=false;first=true;toast('dev: 3rd person fade '+(FADE?'ON':'OFF'))};
  addEventListener('keydown',e=>{if(e.code==='KeyG'&&!e.repeat)fadeToggle()});$('fd').onclick=fadeToggle;
  const fpToggle=()=>{if(Dlg.open)return;FP=!FP;FADE=false;pit=0;first=true;toast('dev: first person '+(FP?(cur==='town'?'ON (kicks in indoors)':'ON'):'OFF'))};
  addEventListener('keydown',e=>{if(e.code==='KeyC'&&!e.repeat)fpToggle()});$('cm').onclick=fpToggle;
@@ -1199,10 +1199,11 @@ gl_FragColor=vec4(col,1.);}`})));
    {const sk=Math.max(shake,rumble);if(sk>.01){cam.position.x+=(Math.random()-.5)*sk;cam.position.y+=(Math.random()-.5)*sk*.6;shake*=Math.exp(-8*dt)}}
    const tf=65+Math.min(1,Math.max(0,Math.abs(spd)-8)/14)*12;cam.fov+=(tf-cam.fov)*(1-Math.exp(-5*dt));cam.updateProjectionMatrix()}
   cam.lookAt(P.x+fx*3,P.y+2.5,P.z+fz*3);
-  {for(const u of faded)u.value=0;faded=[];
+  {const hit=new Set();
    if(fadeOn()){U.uFA.value.copy(cam.position);U.uFB.value.set(P.x,P.y+1.8*fix.scale.x/FSH,P.z)}
    if(fadeOn())for(const[side,up]of[[0,2.6],[0,1],[.7,1.8],[-.7,1.8]]){const to=V(P.x+fz*side,P.y+up,P.z-fx*side),d=cam.position.clone().sub(to),l=d.length();rc.set(to,d.divideScalar(l));rc.far=l+.6;
-    for(const h of rc.intersectObjects(coll)){const u=h.object.material.uniforms;if(u&&u.uFade){u.uFade.value=1;faded.push(u.uFade)}}}}
+    for(const h of rc.intersectObjects(coll)){const u=h.object.material.uniforms;if(u&&u.uFade){hit.add(u.uFade);fading.add(u.uFade)}}}
+   for(const u of fading){u.value=cl(u.value+(hit.has(u)?dt:-dt)*5,0,1);if(!u.value)fading.delete(u)}}
   {const fp=fpOn(),near=fp?.1:.5;pl.visible=!fp;if(cam.near!==near){cam.near=near;cam.updateProjectionMatrix()}
    if(fp){const ey=P.y+2.7*fix.scale.x/FSH,c=Math.cos(pit);cam.position.set(P.x,ey,P.z);cam.lookAt(P.x+Math.sin(hd)*c,ey+Math.sin(pit),P.z+Math.cos(hd)*c);cam.fov=70;cam.updateProjectionMatrix()}}
   if(pi>=0&&pi<12&&cur==='town')U.uL.value[pi].w=.8+.5*Math.sin(tm*3);
