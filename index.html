@@ -1214,3 +1214,14 @@ gl_FragColor=vec4(col,1.);}`})));
  requestAnimationFrame(loop);
 }
 </script></body></html>
+<script>
+// ----- the Christmas buoy: a slow bob, a lazy tilt, and a red/green lamp on top
+(function wait(){const T=window.THREE,b=window.AIKA&&window.__WORLD&&window.__WORLD.getObjectByName('Buoy');if(!b)return void setTimeout(wait,500);
+ const box=new T.Box3();b.updateWorldMatrix(true,true);b.traverse(m=>{if(!m.isMesh)return;m.geometry.computeBoundingBox();box.union(m.geometry.boundingBox.clone().applyMatrix4(new T.Matrix4().copy(b.matrixWorld).invert().multiply(m.matrixWorld)))});
+ const cv=document.createElement('canvas');cv.width=cv.height=32;const g=cv.getContext('2d'),gr=g.createRadialGradient(16,16,0,16,16,16);gr.addColorStop(0,'#fff');gr.addColorStop(.25,'rgba(255,255,255,.8)');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;g.fillRect(0,0,32,32);
+ const lamp=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(cv),blending:T.AdditiveBlending,depthWrite:false,transparent:true,fog:false}));
+ box.getCenter(lamp.position);lamp.position.y=box.max.y;const s=(box.max.y-box.min.y)*.9;lamp.scale.set(s,s,1);b.add(lamp);
+ const y0=b.position.y,rx=b.rotation.x,rz=b.rotation.z;
+ (function bob(now){requestAnimationFrame(bob);const t=now/1000;b.position.y=y0+Math.sin(t*1.3)*.12;b.rotation.x=rx+Math.sin(t*.9)*.07;b.rotation.z=rz+Math.sin(t*.7+1)*.09;b.updateMatrix();
+  lamp.material.color.setHex(Math.floor(t/1.2)%2?0x40ff70:0xff4040);lamp.material.opacity=.55+.45*Math.abs(Math.sin(t*Math.PI/1.2))})(0)})();
+</script>
