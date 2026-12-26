@@ -32,7 +32,6 @@ body::after{content:"";position:fixed;inset:0;pointer-events:none;background:rep
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script>
-const GLB="";
 const T=THREE,$=id=>document.getElementById(id);
 const VS=`varying vec3 vW;varying vec4 vCw;attribute vec4 aCw;uniform vec2 uRes,uWave;uniform float uSnap,uTime;
 void main(){vec3 q=position;if(uWave.y>0.){float k=clamp((q.x-uWave.x)/uWave.y,0.,1.);q.z+=(sin(k*7.-uTime*6.)*.2+sin(k*13.-uTime*9.7)*.06)*k;q.y+=(sin(k*5.-uTime*4.)*.05-.1*k)*k;}vec4 w=modelMatrix*vec4(q,1.);vW=w.xyz;vCw=aCw;vec4 p=projectionMatrix*viewMatrix*w;
@@ -58,8 +57,7 @@ if(max(fgw.x,fgw.y)>.3)wire=step(ft,.4);/* too fine to resolve at this distance:
 c=uCol*2.3*(.85+.3*h(floor(vec2(u,hy)*4.)));
 if(uFN.z>0.){float wh=uFN.z*(.3+.7*h(vec2(floor(u*2.2),5.)))+.35*h(floor(vec2(u,hy)*5.));if(hy<wh){c=vec3(.07,.2,.06)*(.7+.6*h(floor(vec2(u,hy)*7.)));wire=1.;}}
 if(wire<.5)discard;}}}
-if(uRoad>.5&&n.y>.8){if(uRoad<1.5){c=uCol*T(4.,vW.xz/4.)*1.3;float dx=min(abs(vW.x-30.),abs(vW.x-100.)),dz=min(abs(vW.z-20.),abs(vW.z-120.));
-float ln=max(step(dx,.25)*step(fract(vW.z/6.),.5),step(dz,.25)*step(fract(vW.x/6.),.5));c=mix(c,vec3(.7,.6,.2),ln*0.);}
+if(uRoad>.5&&n.y>.8){if(uRoad<1.5){c=uCol*T(4.,vW.xz/4.)*1.3;}
 else if(uRoad<2.5){c=uCol*T(5.,vW.xz/4.)*1.3;}else if(uRoad>3.5){{vec2 ckw=dW+.001,cp=vW.xz/1.4;vec2 ci=2.*(abs(fract((cp-.5*ckw)*.5)-.5)-abs(fract((cp+.5*ckw)*.5)-.5))/ckw;float ck=.5-.5*ci.x*ci.y;c=mix(mix(uCol,vec3(.1,.1,.12),ck),(uCol+vec3(.1,.1,.12))*.5,smoothstep(9.,24.,length(vW-cameraPosition)));}}}
 if(uCw>.5&&uCw<1.5&&min(vCw.z,vCw.w)>.1){/* crosswalk ladder: vCw = (metres along UV u, along UV v, band size along u, along v); rails run down both long edges, rungs cross the thin side, the gaps are cut away to the asphalt */
 bool tu=vCw.z<vCw.w;
@@ -95,9 +93,6 @@ if(uSh>.5&&uDbg<.5){vec3 k=vec3(.6);col=mix(col,k+(1.-k)*(1.-exp(-max(col-k,0.)/
 vec2 q=mod(gl_FragCoord.xy,2.);float t=(mod(q.x*2.+q.y*3.,4.)+.5)/4.-.5;
 col=floor(col*31.+.5+t)/31.;gl_FragColor=vec4(col,1.);}`;
 
-const GFS=`uniform sampler2D uTex;varying vec3 vW;
-void main(){vec3 d=normalize(vW-cameraPosition);vec3 col=texture2D(uTex,vec2(atan(d.x,d.z)*.3183,.34+d.y*1.1)).rgb*1.15;
-vec2 q=mod(gl_FragCoord.xy,2.);float t=(mod(q.x*2.+q.y*3.,4.)+.5)/4.-.5;col=floor(col*31.+.5+t)/31.;gl_FragColor=vec4(col,1.);}`;
 const rd=new T.WebGLRenderer({antialias:false});document.body.prepend(rd.domElement);
 const sc=new T.Scene(),FOG=new T.Color(.03,.04,.09);sc.background=FOG;
 const cam=new T.PerspectiveCamera(65,1,.5,600);
@@ -133,11 +128,9 @@ const Dlg=(()=>{const el=$('dlg'),tx=$('dtx'),op=$('dop');let st=null;
  return{open:false,choice:(t,o)=>show(t,o.map((l,i)=>typeof l==='string'?{label:l,value:i}:l)),say:t=>show(t,[{label:'\u25b6',value:1}]),yesNo:t=>show(t,[{label:'Yes',value:true},{label:'No',value:false}]),async run(seq){for(const s of seq)await Dlg.say(s)}}})();
 const toast=(s,ms=2800)=>{const e=$('toast');e.textContent=s;e.classList.add('on');clearTimeout(toast.id);toast.id=setTimeout(()=>e.classList.remove('on'),ms)};
 const er=e=>{console.error(e);$('loc').textContent=location.protocol==='file:'?'needs a local server (see README)':'could not load models'},GL=new T.GLTFLoader();
-GL.load('assets/world.glb',c=>{window.__WORLD=c.scene;GL.load('assets/aika.glb',a=>init(new T.Group(),a.scene),undefined,er)},undefined,er);
+GL.load('assets/world.glb',c=>{window.__WORLD=c.scene;GL.load('assets/aika.glb',a=>init(a.scene),undefined,er)},undefined,er);
 
-function init(root,AK){
- const BUS_LIFT=.07;['BusStopUptown','BusStopDowntown'].forEach(n=>{const o=root.getObjectByName(n);if(o)o.position.y+=BUS_LIFT});
- sc.add(root);root.updateMatrixWorld(true);
+function init(AK){
  {const cv=document.createElement('canvas');cv.width=256;cv.height=128;const x=cv.getContext('2d');let sd=3;
   const r=()=>(sd=sd*16807%2147483647)/2147483647,g=v=>'rgb('+v+','+v+','+(v+8)+')',R=(a,b,w,h,v)=>{x.fillStyle=g(v|0);x.fillRect(a|0,b|0,Math.max(1,w|0),Math.max(1,h|0))};
   for(let t=0;t<8;t++){const ox=t%4*64,oy=(t>>2)*64,S=(n,lo,hi)=>{for(let i=0;i<n;i++)R(ox+r()*64,oy+r()*64,1+r()*2,1,lo+r()*(hi-lo))},
@@ -151,7 +144,7 @@ function init(root,AK){
    if(t===6){R(ox,oy,64,64,200);S(400,165,230)}
    if(t===7){R(ox,oy,64,64,170);S(500,70,220)}}
   const tx=new T.CanvasTexture(cv);tx.magFilter=tx.minFilter=T.NearestFilter;tx.generateMipmaps=false;U.uTex={value:tx}}
- let X0=-130,X1=185,Z0=-170,Z1=240;const GY=-9.5,ground=[],coll=[],parkBowl=[],INTM={},lights=[],spots=[],V=(x,y,z)=>new T.Vector3(x,y,z);let streets,ni=0;let sigTick=()=>{};let signMat=()=>null;const PLACES=[],BARR=[]; // Barrier_* meshes from the world GLB (resolved to WARN keys once WARN exists)
+ let X0=-130,X1=185,Z0=-170,Z1=240;const GY=-9.5,ground=[],coll=[],parkBowl=[],INTM={},lights=[],V=(x,y,z)=>new T.Vector3(x,y,z);let streets,ni=0;let sigTick=()=>{};let signMat=()=>null;const PLACES=[],BARR=[]; // Barrier_* meshes from the world GLB (resolved to WARN keys once WARN exists)
  // ===================== WORLD (AikaFM.glb) =====================
  // Blender units are metres; the engine was tuned for a 3.1-unit Aika. Scale the world by 3.1/1.47 so every engine constant stays valid.
  {const Wd=window.__WORLD,WU=3.1/1.47,STREET_Y=-9.59;Wd.scale.setScalar(WU);Wd.position.y=GY-STREET_Y*WU;sc.add(Wd);Wd.updateMatrixWorld(true);
@@ -169,7 +162,7 @@ function init(root,AK){
    shopcart:P0([.55,.57,.6]),shopcartwheel:P0([.15,.15,.17]),cartwheel:P0([.15,.15,.17]),wafflertrashcan:P0([.3,.35,.35]),waffletrashcan:P0([.3,.35,.35]),vendingmachine:P0([.6,.1,.15]),dumpsters:P0([.1,.24,.15]),payphone:P0([.2,.3,.5]),
    glass:P0([.1,.14,.26],6,'glass'),drivethruwindow:P0([.1,.14,.26],6,'glass'),door:P0([.3,.22,.18]),ladiesroomdoor:P0([.3,.22,.18]),mensroomdoor:P0([.3,.22,.18]),chippedpaint:P0([.5,.45,.4]),clockpost:P0([.5,.5,.5]),clockfaces:P0([.9,.9,.8],6,'lit'),
    buslinenum:P0([.2,.35,.5]),busroute:P0([.8,.8,.85]),busstop:P0([.2,.35,.5]),busstopad:P0([.8,.8,.85]),newsawning:P0([.7,.2,.2],2),pizzaawning:P0([.7,.2,.2],2),newspapers:P0([.5,.5,.55]),booksdisplay:P0([.4,.3,.5]),communitymailers:P0([.2,.3,.6]),localmailers:P0([.2,.3,.6]),green:P0([.1,.3,.15]),train:P0([.55,.57,.62]),trainfront:P0([.7,.6,.15]),trainback:P0([.45,.47,.52]),traindoors:P0([.35,.37,.42]),trainbrand:P0([.7,.15,.15]),trainwindows:P0([.1,.14,.26],6,'glass'),traintracks:P0([.19,.18,.18],6),treeline:P0([.04,.11,.07],4),foodtruck:P0([.75,.35,.15]),foodtruckawning:P0([.7,.2,.2],2),carwindows:P0([.1,.14,.26],6,'glass'),headlightsgrill:P0([.75,.75,.65]),taillightstrunk:P0([.55,.08,.08]),wheel:P0([.08,.08,.09]),'wheel.001':P0([.08,.08,.09]),flag:P0([.6,.12,.15]),white:P0([.8,.8,.82]),crossingsign:P0([.85,.85,.8]),speedbumpsign:P0([.8,.7,.1]),shops:P0([.34,.28,.3]),shopssigns:P0([.95,.85,.6],6,'lit'),megamartsign:P0([1,.55,.15],6,'lit'),coinmachine:P0([.55,.57,.6])};
-  const unknown=new Set(),mk=(nm,onTop)=>{const q=TC[nm]||(nm.startsWith('streetsign')?P0([.1,.4,.2]):null);if(!q){unknown.add(nm);return mat([.45,.45,.5],0,0,0,0,1,6)}
+  const unknown=new Set(),mk=nm=>{const q=TC[nm]||(nm.startsWith('streetsign')?P0([.1,.4,.2]):null);if(!q){unknown.add(nm);return mat([.45,.45,.5],0,0,0,0,1,6)}
    if(q.k==='lit'||q.k==='glass')return new T.MeshBasicMaterial({color:new T.Color(...q.c),fog:false});
    if(q.k==='road')return mat(q.c,0,0,1,0,0,q.t);if(q.k==='floor')return mat(q.c,0,0,2,0,0,q.t);if(q.k==='grass')return mat(q.c,0,0,0,0,0,q.t);
    if(q.k==='city')return mat(q.c,++ni,0,0,0,1,q.t);return mat(q.c,0,0,0,0,1,q.t)};
@@ -294,7 +287,7 @@ function init(root,AK){
    signMat=(o,mn)=>{const cfg=SIGNS[mn];if(!cfg)return null;try{paint(o,cfg);return o.material}catch(e){console.warn('[world] sign paint failed for',mn,e);return null}}; // also used by inRoom() for signs inside interiors (the laundromat's oval)
    const done=[];Wd.traverse(o=>{const cfg=o.isMesh&&SIGNS[o.userData.mn];if(!cfg)return;try{done.push(o.userData.mn+': '+paint(o,cfg))}catch(e){console.warn('[world] sign paint failed for',o.userData.mn,e)}});
    console.log('[world] signs painted:',done.join(' | ')||'none')}
-  // ===== PLACES: location names for the HUD label, one per LOC_ node. (Kept apart from `spots`, which also drives the old town-door builder.)
+  // ===== PLACES: location names for the HUD label, one per LOC_ node.
   {const NAMES={LOC_Diner:"Sam's Diner",LOC_GasnGo:'Gas N Go',LOC_SudsStation:"Wash O' Rama",LOC_Newsstand:'Newsstand',LOC_StripMall:'Strip Mall',LOC_SkatePark:'Knee Deep Sk8',LOC_HLO:'HLO 90.8 FM',LOC_Bar:'The Coop',LOC_Apt:'Apartments'};
    Wd.updateMatrixWorld(true);Wd.children.forEach(c=>{if(!/^LOC_/.test(c.name))return;const b=new T.Box3().setFromObject(c);if(!b.isEmpty())PLACES.push({n:NAMES[c.name]||c.name.slice(4).replace(/([a-z])([A-Z])/g,'$1 $2'),b})});
    console.log('[world] places:',PLACES.map(p=>p.n).join(', '))}
@@ -310,7 +303,7 @@ function init(root,AK){
     for(let t=0;t<nT;t++){ar.set(fd(t),(ar.get(fd(t))||0)+A[t]);for(let k=0;k<3;k++){const a=ky(t*3+k),b=ky(t*3+(k+1)%3),e=a<b?a+'|'+b:b+'|'+a;(ed.get(e)||ed.set(e,[]).get(e)).push(t)}}
     ed.forEach(ts=>{if(ts.length<2)return;const r0=fd(ts[0]),r1=fd(ts[1]);if(r0===r1)return;const a0=ar.get(r0),a1=ar.get(r1),sm=a0<a1?r0:r1,bg=sm===r0?r1:r0;if(ar.get(sm)<6){par[sm]=bg;ar.set(bg,ar.get(bg)+ar.get(sm))}}); // slivers (< 6 m2) join the band they share an edge with
     const bands=new Map();for(let t=0;t<nT;t++){const r=fd(t),b=bands.get(r)||[];b.push(t);bands.set(r,b)}
-    const arr=new Float32Array(nT*12);let nb=0;const info=[];
+    const arr=new Float32Array(nT*12),info=[];
     for(const ts of bands.values()){let u0=9,u1=-9,v0=9,v1=-9,su=0,sv=0,n=0;
      for(const t of ts)for(let k=0;k<3;k++){const i=t*3+k,u=uv.getX(i),v=uv.getY(i);u0=Math.min(u0,u);u1=Math.max(u1,u);v0=Math.min(v0,v);v1=Math.max(v1,v);su+=u;sv+=v;n++}
      su/=n;sv/=n;let a=0,b=0,c=0,dx=[0,0],dz=[0,0];
@@ -318,7 +311,7 @@ function init(root,AK){
      const det=a*c-b*b||1e-12,sol=r=>[(r[0]*c-r[1]*b)/det,(a*r[1]-b*r[0])/det],gx=sol(dx),gz=sol(dz), // least-squares: how far (x,z) moves per unit of u and of v
       mU=Math.hypot(gx[0],gz[0]),mV=Math.hypot(gx[1],gz[1]),Lu=(u1-u0)*mU,Lv=(v1-v0)*mV;
      for(const t of ts)for(let k=0;k<3;k++){const i=t*3+k,o4=i*4;arr[o4]=(uv.getX(i)-u0)*mU;arr[o4+1]=(uv.getY(i)-v0)*mV;arr[o4+2]=Lu;arr[o4+3]=Lv}
-     nb++;info.push(Math.max(Lu,Lv).toFixed(1)+'x'+Math.min(Lu,Lv).toFixed(1))}
+     info.push(Math.max(Lu,Lv).toFixed(1)+'x'+Math.min(Lu,Lv).toFixed(1))}
     g.setAttribute('aCw',new T.BufferAttribute(arr,4));o.geometry=g;o.material.uniforms.uCw.value=1;return info};
    const done=[];Wd.traverse(o=>{if(o.isMesh&&o.userData.mn==='crosswalk'&&o.material.uniforms){try{const r=build(o);if(r)done.push(r.length+' bands ('+r.join(', ')+')')}catch(e){console.warn('[world] crosswalk build failed',e)}}});
    console.log('[world] crosswalks:',done.join(' | ')||'none')}
@@ -383,84 +376,14 @@ function init(root,AK){
    console.log('[world] signals: stoplight r/y/g/walk meshes',SG.r.length,SG.y.length,SG.g.length,SG.w.length,'| tower beacon meshes',BE.length)}
  }
 
- const cols={library:[.36,.32,.28],streets:[.12,.12,.15],park:[.08,.2,.1],woods:[.06,.16,.09],glassworks:[.3,.2,.16],'?':[.2,.12,.26],radiotower:[.45,.15,.15],tree:[.07,.2,.1],bench:[.3,.2,.12],dumpster:[.1,.24,.15],fallenlog:[.22,.13,.07],guardrail:[.3,.32,.38]};
  // ===== invisible-wall warnings. When Aika runs into a collider/zone with a key here she gets a one-line toast and the autopilot turns her around.
  // Name Blender walls Barrier_<key> (e.g. Barrier_Woods2 -> 'woods'). skateOnly = only triggers while skating.
  const WARN={woods:{say:'NOT going into the woods this late...'},private:{say:'Private property, no trespassing. Like I would go in there anyway.'},pylons:{say:'Ugh, are they redoing the road up there?'},ramp:{say:'Ollie the on ramp!',skateOnly:1},skateramp:{say:'Stall on the coping!',skateOnly:1,stay:1}};
  BARR.forEach(o=>{const k=Object.keys(WARN).find(z=>o.userData.barKey.startsWith(z));if(k)o.userData.warn=k}); // Barrier_Woods / Barrier_Woods2 / Barrier_Woods.001 -> 'woods'; no match = plain invisible wall
  ((window.__WORLD&&window.__WORLD.children)||[]).forEach(c=>{if(/^woods$/i.test(c.name))c.traverse(o=>{if(o.isMesh&&!o.userData.warn)o.userData.warn='woods'})});
  console.log('[world] barriers:',BARR.length?BARR.map(o=>o.name+(o.userData.warn?' -> '+o.userData.warn:' (plain wall)')).join(', '):'none yet - model walls named Barrier_Woods / Barrier_Private / Barrier_Pylons / Barrier_Ramp in Blender');
- const PR=['radiotower','pylons','vending','phonebank','busstop','hlo','dumpster','fallenlog','guardrail','privateproperty'];
- const TL={library:1,apartments:0,diner:2,laundromat:2,newsstand:3,supermarket:1,gas:2,mechanic:3,bar:0,postoffice:1,bank:1,flowershop:2,hlo_radio:0,pizzaria:2,glassworks:3,'?':7,radiotower:3,overpass:1};
- // name -> [sign text, color, adds light]
- const SG={laundromat:["WASH O' RAMA",0x33ffe0,1],diner:["SAM'S DINER",0xff3a30,1],gas_station:['GAS',0xffd070,1],hlo_radio:['HLO 90.8 FM',0xff4050,1],newsstand:['NEWSSTAND',0x66ff66,0,.5],supermarket:['SUPERMARKET',0xff8a30,0,.4],mechanics:['AUTO',0xc0c8ff,0,.35]};
- const MULTI=[['PIZZARIA',0xff5040,1],['SALON',0xff70d0,1],['VIDEO RENTAL',0x60a0ff,0],['DELI',0xffc040,0]];
- const RD=[['x',30,20,120],['x',100,-120,226],['z',20,-40,110],['z',120,-40,40]];
- const FR=new T.Raycaster();
- function face(b){let best=null;
-  for(const[a,s]of[['x',1],['x',-1],['z',1],['z',-1]]){
-   const p=a==='x'?(s>0?b.max.x:b.min.x):(s>0?b.max.z:b.min.z),lo=a==='x'?b.min.z:b.min.x,hi=a==='x'?b.max.z:b.max.x;let d1=99,hits=0;
-   for(let k=0;k<7;k++){const al=lo+(hi-lo)*(k+.5)/7;for(let d=1.5;d<=14;d+=1.5){const x=a==='x'?p+s*d:al,z=a==='x'?al:p+s*d;
-    FR.set(V(x,60,z),V(0,-1,0));FR.far=140;const h=FR.intersectObject(streets)[0];if(h&&h.point.y<GY+3){hits++;d1=Math.min(d1,d);break}}}
-   if(hits&&(!best||d1<best.d-.01||(Math.abs(d1-best.d)<=.01&&hits>best.h)))best={a,s,p,d:d1,h:hits}}
-  return best}
- function sign(txt,hx,b,f,t,L,pulse,dm=1){
-  const fw=f.a==='x'?b.max.z-b.min.z:b.max.x-b.min.x,w=Math.min(14,fw*(t===.5?.8:.2)),h=w/4,cv=document.createElement('canvas');cv.width=256;cv.height=64;
-  const x=cv.getContext('2d'),css='#'+hx.toString(16).padStart(6,'0');x.fillStyle='#0c0c12';x.fillRect(0,0,256,64);x.strokeStyle=css;x.lineWidth=4;x.strokeRect(3,3,250,58);
-  x.fillStyle=css;x.shadowColor=css;x.shadowBlur=8;x.textAlign='center';x.textBaseline='middle';let fs=40;do{x.font='bold '+fs+'px "Courier New",monospace';fs-=2}while(x.measureText(txt).width>230&&fs>10);x.fillText(txt,128,34);
-  const tx=new T.CanvasTexture(cv);tx.magFilter=tx.minFilter=T.NearestFilter;
-  const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:tx,color:new T.Color(dm,dm,dm),fog:false,side:T.DoubleSide})),al=f.a==='x'?b.min.z+(b.max.z-b.min.z)*t:b.min.x+(b.max.x-b.min.x)*t,y=Math.min(b.max.y-1.5,-2.8);
-  f.a==='x'?m.position.set(f.p+f.s*.6,y,al):m.position.set(al,y,f.p+f.s*.6);
-  m.rotation.y=f.a==='x'?f.s*Math.PI/2:(f.s>0?0:Math.PI);sc.add(m);
-  if(L){const lp=m.position.clone();lp[f.a]+=f.s*3;lp.y=-5;lights.push({p:lp,c:new T.Color(hx),i:pulse?1:1.3,pulse})}}
-
  const PARK={hole:null};
- const topOf=o=>{while(o.parent&&o.parent!==root)o=o.parent;return o},todo=[],UN=h=>new T.MeshBasicMaterial({color:h,side:T.DoubleSide});
- const MC={bar:[.3,.16,.14],bardoor:[.4,.25,.15],wheel:[.2,.2,.22],pizzaawning:[.75,.15,.12],pizzaria:[.5,.2,.14],salon:[.5,.24,.4],deli:[.5,.4,.2],fence:[.17,.18,.22],skateparksign:[.3,.5,.45],building:[.3,.25,.25]};
- root.traverse(o=>{if(!o.isMesh)return;const n=topOf(o).name.toLowerCase(),mn=((o.material&&o.material.name)||'').toLowerCase();
-  if(mn==='ocean'){o.material=mat([.03,.06,.13],0,0,0,0,0,7);return}
-  if(n.startsWith('cityinthedistance')){o.material=mat([.09,.1,.15],++ni,0,0,0,1,3);coll.push(o);return}
-  if(n.startsWith('bridgeandoverpass')){o.material=mat([.26,.26,.3],0,0,0,0,0,1);return}
-  if(/^(lampposts|streetlights)/.test(n)){o.material=(mn==='light'||mn==='lanternlight')?UN(0xffd890):mat([.15,.15,.19],0,0,0,0,1,0);return}
-  if(n.startsWith('woods')){o.material=mat([.06,.16,.09],0,0,0,0,1,6);return}
-  if(n.startsWith('barrier')){o.visible=false;coll.push(o);{const k=n.replace(/^barrier[\W_]*/,'').replace(/[^a-z]/g,'');if(WARN[k])o.userData.warn=k}return}
-  if(mn==='barsign'){o.material=UN(0xff3a50);return}
-  if(mn==='videorental'){o.material=mat([.2,.3,.62],0,0,0,.1,1,2);coll.push(o);return}
-  const gr=n==='streets'||mn==='sidewalk'||mn==='parkinglot';
-  let c=[.3,.25,.25];
-  if(mn==='sidewalk')c=n==='skatepark'?[.34,.34,.38]:[.3,.3,.33];else if(mn==='parkinglot')c=[.14,.14,.17];
-  else if(MC[mn])c=MC[mn];else{const k=Object.keys(cols).find(k=>n.includes(k));if(k)c=cols[k]}
-  const prop=gr||PR.some(k=>n.includes(k))||/^(tree|bench|deaddend|radiotowerfence)/.test(n)||!!MC[mn],tk=Object.keys(TL).find(k=>n.includes(k)),tl=tk?TL[tk]:6;
-  o.material=mat(c,prop||tl===2?0:++ni,n.includes('?')?1:0,gr?(n==='streets'?1:2):0,0,gr?0:1,tl);
-  if(n==='streets')streets=o;
-  if(n==='skatepark'){o.userData.bowl=1;parkFix(o,mn)}(gr?ground:coll).push(o);
-  if(gr||/^(bench|tree|dumpster|deaddend|guardrail|privateproperty|sidewalkandfences|skatepark)/.test(n))return;
-  const tp_=topOf(o);if(tp_.userData.sp)return;tp_.userData.sp=1;
-  todo.push(()=>{const b=new T.Box3().setFromObject(tp_),f=face(b);spots.push({n:tp_.name.replace(/_/g,' ').replace(/([a-z])([A-Z])/g,'$1 $2'),b});if(!f)return;
-   const g=SG[n];if(g)sign(g[0],g[1],b,f,.5,g[2],0,g[3]);else if(n.includes('?'))sign('????',0xd01030,b,f,.5,1,1)})});
- todo.forEach(f=>f());
- const pi=lights.findIndex(l=>l.pulse);
- lights.slice(0,12).forEach((l,i)=>{U.uL.value[i].set(l.p.x,l.p.y,l.p.z,l.i);U.uC.value[i].set(l.c.r,l.c.g,l.c.b)});
 
-
- // skate park: (1) drop the 'Building' slab (both its up- and down-facing layers) at the fence-top height (the lid), (2) flip the bowl's inside-out faces so they face up,
- // (3) remember the bowl's rim so the ground plane can have a matching hole. Safe to leave in once the model is fixed at the source.
- function parkFix(o,mn){if(mn!=='building'&&mn!=='sidewalk')return;
-  o.updateWorldMatrix(true,false);const M=o.matrixWorld;let g=o.geometry;if(!g.attributes.position)return;if(g.index)g=g.toNonIndexed();
-  const ps=g.attributes.position,nT=ps.count/3,A=[new T.Vector3(),new T.Vector3(),new T.Vector3()],e1=new T.Vector3(),e2=new T.Vector3(),nn=new T.Vector3(),info=[];
-  for(let i=0;i<nT;i++){for(let k=0;k<3;k++)A[k].fromBufferAttribute(ps,i*3+k).applyMatrix4(M);e1.subVectors(A[1],A[0]);e2.subVectors(A[2],A[0]);nn.crossVectors(e1,e2).normalize();
-   info.push({ny:nn.y,cy:(A[0].y+A[1].y+A[2].y)/3,mn:Math.min(A[0].y,A[1].y,A[2].y),mx:Math.max(A[0].y,A[1].y,A[2].y),cx:(A[0].x+A[1].x+A[2].x)/3,cz:(A[0].z+A[1].z+A[2].z)/3,v:A.map(a=>a.clone())})}
-  let drop=info.map(()=>0),flip=info.map(()=>0),n0=0,n1=0,cx=0,cz=0,r=0;
-  if(mn==='building')info.forEach((f,i)=>{if(Math.abs(f.ny)>.85&&f.cy>-6.5&&f.cy<-4.5){drop[i]=1;n0++}});
-  else{const B=info.filter(f=>f.ny<-.5&&f.mn<-10.5);if(B.length){let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;B.forEach(f=>f.v.forEach(a=>{x0=Math.min(x0,a.x);x1=Math.max(x1,a.x);z0=Math.min(z0,a.z);z1=Math.max(z1,a.z)}));cx=(x0+x1)/2;cz=(z0+z1)/2;r=Math.max(x1-x0,z1-z0)/2+.4;
-    info.forEach((f,i)=>{if(f.ny<-.5&&(f.mn<-10.5||(f.mx<-9.7&&Math.hypot(f.cx-cx,f.cz-cz)<r))){flip[i]=1;n1++}});
-    const rim=new Map();info.forEach((f,i)=>{if(flip[i])f.v.forEach(a=>{if(a.y>-10.1)rim.set(a.x.toFixed(1)+','+a.z.toFixed(1),[a.x,a.z])})});
-    PARK.hole=[...rim.values()].sort((a,b)=>Math.atan2(a[1]-cz,a[0]-cx)-Math.atan2(b[1]-cz,b[0]-cx))}}
-  if(!n0&&!n1)return;
-  const out={};for(const k in g.attributes)out[k]={at:g.attributes[k],arr:[]};
-  for(let i=0;i<nT;i++){if(drop[i])continue;const ord=flip[i]?[0,2,1]:[0,1,2];for(const j of ord)for(const k in out){const at=out[k].at;for(let q=0;q<at.itemSize;q++){let v=at.array[(i*3+j)*at.itemSize+q];if(flip[i]&&k==='normal')v=-v;out[k].arr.push(v)}}}
-  const ng=new T.BufferGeometry();for(const k in out){const at=out[k].at;ng.setAttribute(k,new T.BufferAttribute(new at.array.constructor(out[k].arr),at.itemSize,at.normalized))}
-  o.geometry.dispose();o.geometry=ng;console.log('[parkFix]',mn,'dropped',n0,'flipped',n1)}
  // ground (was floating at roof height before)
  // world-map version of the bowl hole: footprint (convex hull) of every bowl triangle that dips below this ground plane
  {const yP=GY-.3-.05,pts=[],a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
@@ -475,10 +398,6 @@ function init(root,AK){
  const gpS=new T.Shape([new T.Vector2(-450,-450),new T.Vector2(450,-450),new T.Vector2(450,450),new T.Vector2(-450,450)]);if(PARK.hole&&PARK.hole.length>2){const hp=new T.Path(PARK.hole.map(([x,z])=>new T.Vector2(x-60,100-z)));gpS.holes.push(hp)}
  const gp=new T.Mesh(new T.ShapeGeometry(gpS),mat([.08,.09,.11],0,0,2,0,0));Object.assign(gp.material,{polygonOffset:true,polygonOffsetFactor:2,polygonOffsetUnits:4});gp.rotation.x=-Math.PI/2;gp.position.set(60,GY-.3,100);gp.updateMatrixWorld();sc.add(gp);
 
- // tree colliders: one invisible box per tree in the Woods meshes (trees are the boundary; the woods meshes themselves stay collision-free)
- {const WB=[],bx=new T.MeshBasicMaterial();WB.forEach(([x,z,w,d,y0,y1],i)=>{const m=new T.Mesh(new T.BoxGeometry(Math.max(w,2),y1-y0,Math.max(d,2)),bx);m.position.set(x,(y0+y1)/2,z);m.visible=false;m.userData.warn=i===3?'private':'woods';m.updateMatrixWorld();sc.add(m);coll.push(m)})}
- // blocked road: invisible wall at the Pylons (model extra walls as meshes named Barrier* in Blender)
- 
 // sodium streetlights: a faint light cone + ground pool under every StreetLights lamp head (positions read from the GLB at load)
  {const LH=(()=>{ // one point per StreetLights lamp head, read from the world GLB so it follows the model
 const W0=window.__WORLD,CLs=[],wv=V(0,0,0);W0.updateMatrixWorld(true);
@@ -503,11 +422,10 @@ return CLs.map(c=>[c.x,c.y,c.z,c.lantern?1:0]);
  const sb=new T.Box3().setFromObject(streets),mid=sb.getCenter(V(0,0,0)).setX(1.2).setZ(156.1),rc=new T.Raycaster(),dn=V(0,-1,0),P=V(mid.x,GY,mid.z);
  for(let r=0,f=0;r<90&&!f;r+=6)for(let a=0;a<12&&!f;a++){const x=mid.x+Math.cos(a/12*6.283)*r,z=mid.z+Math.sin(a/12*6.283)*r;
   rc.set(V(x,sb.max.y+30,z),dn);rc.far=100;const h=rc.intersectObject(streets)[0];if(h){P.copy(h.point);f=1}}
- {const so=root.getObjectByName('Spawn');if(so){const w=so.getWorldPosition(V(0,0,0));rc.set(V(w.x,200,w.z),dn);rc.far=400;const h=rc.intersectObjects(ground)[0];if(h)P.set(w.x,h.point.y,w.z)}}
   const spawn=P.clone(),okAt=(x,z)=>{rc.set(V(x,P.y+3,z),dn);rc.far=20;const h=rc.intersectObjects(ground)[0];if(!h)return false;const y=h.point.y;return y>P.y-8&&y>(h.object.userData.bowl?GY-10:GY-2)&&!(h.object===streets&&y>GY+3)};
 
  // Aika
- const pl=new T.Group(),fix=new T.Group(),SK=['Wheels','Board','Axles'];let FS_=0,sk0=null;fix.rotation.y=Math.PI;fix.add(AK);pl.add(fix);sc.add(pl);
+ const pl=new T.Group(),fix=new T.Group();fix.rotation.y=Math.PI;fix.add(AK);pl.add(fix);sc.add(pl);
  AK.traverse(o=>{if(o.isMesh){const c=(o.material.color||new T.Color(.7,.6,.8)).clone().convertLinearToSRGB();o.material=new T.MeshPhongMaterial({color:c,flatShading:true,shininess:0,side:T.DoubleSide})}});
  // ---- rig: put each body part on a pivot so it can be posed and animated
  const FSH=3.1/21.6;fix.scale.setScalar(FSH);sc.add(new T.HemisphereLight(0xc8d0ff,0x6a5a80,1.0));{const dl=new T.DirectionalLight(0xffffff,.5);dl.position.set(30,60,40);sc.add(dl)}
@@ -521,7 +439,7 @@ return CLs.map(c=>[c.x,c.y,c.z,c.lantern?1:0]);
  /* POSES: AIKAPOSE.name = 'sit' | 'mirror', AIKAPOSE.tgt = 1 (blend in) / 0 (blend out). Each pose: rotations [x,y,z] for BR/BL (boots), AR/AL (arms), CH (body), HD (head); dy = body height shift. Tune live: POSES.sit.dy=-2 */
  const PS=window.AIKAPOSE={name:null,k:0,tgt:0,set(n){this.name=n;this.tgt=1},clear(){this.tgt=0},dbg:()=>[HD.rotation.z,CH.rotation.x].map(v=>+v.toFixed(3))},POSES=window.POSES={listen:{HD:[0,0,.16]},sit:{dy:-3.428,dz:0,CH:[0.2204,0,0.0095],LG:[1.2124,0.0276,0.0398],ER:[1.2993,0.011,0.5023],EL:[-0.3869,-0.9893,-1.3712],BR:[-0.2204,0.001,-0.0093],BL:[0.0117,0.197,-0.3024],TL_:[-0.2204,0.001,-0.0093],off:{LG:[0.1169,0.8853,-2.7523],ER:[0.1037,-0.4123,1.7839],EL:[0.2522,-0.1649,0.4977],BR:[0.2343,2.4845,-5.5156],BL:[0.4599,2.3607,-4.8268],TL_:[0.0486,0.6461,-1.1456]}} /* measured from AikaSit.glb: lean + hips + elbows + boots + tail. dy/dz/dx shift the whole body (model units) */,mirror:{AR:[-2.6,0,.35],AL:[0,0,-.1],HD:[0,0,.16]}};
  function applyPose(){const q=POSES[PS.name];if(!q)return;const k=PS.k,ap=(o,a)=>{if(!a)return;o.rotation.x+=(a[0]-o.rotation.x)*k;o.rotation.y+=(a[1]-o.rotation.y)*k;o.rotation.z+=(a[2]-o.rotation.z)*k};for(const n in PV)if(q[n])ap(PV[n],q[n]);if(q.off)for(const n in q.off){const o=PV[n],a=q.off[n],b=o.userData.p0;o.position.set(b.x+a[0]*k,b.y+a[1]*k,b.z+a[2]*k)}if(q.dy)AK.position.y+=q.dy*k;if(q.dz)AK.position.z+=q.dz*k;if(q.dx)AK.position.x+=q.dx*k}
- function pose(dt,v,s){PS.k+=(PS.tgt-PS.k)*Math.min(1,dt*6);HD.rotation.x=HD.rotation.z=CH.rotation.x=CH.rotation.z=0;LG.rotation.set(0,0,0);ER.rotation.set(0,0,0);EL.rotation.set(0,0,0);TL_.rotation.x=TL_.rotation.y=0;AK.position.x=AKx0;AK.position.z=AKz0;for(const o of PIVS)o.position.copy(o.userData.p0);AR.rotation.y=AL.rotation.y=BR.rotation.y=BR.rotation.z=BL.rotation.y=BL.rotation.z=0; /* base pose starts clean every frame, so a pose can never leave a tilt behind */
+ function pose(dt,v){PS.k+=(PS.tgt-PS.k)*Math.min(1,dt*6);HD.rotation.x=HD.rotation.z=CH.rotation.x=CH.rotation.z=0;LG.rotation.set(0,0,0);ER.rotation.set(0,0,0);EL.rotation.set(0,0,0);TL_.rotation.x=TL_.rotation.y=0;AK.position.x=AKx0;AK.position.z=AKz0;for(const o of PIVS)o.position.copy(o.userData.p0);AR.rotation.y=AL.rotation.y=BR.rotation.y=BR.rotation.z=BL.rotation.y=BL.rotation.z=0; /* base pose starts clean every frame, so a pose can never leave a tilt behind */
   pk+=((skate?1:0)-pk)*Math.min(1,dt*10);ph+=dt*(4+Math.abs(v)*.6);
   const w=Math.min(1,Math.abs(v)/4)*(1-pk),sw=Math.sin(ph)*w,sg=pk*Math.min(1,Math.abs(v)/6);
   BR.rotation.x=sw*.6;BL.rotation.x=-sw*.6;AR.rotation.x=-sw*.55;AL.rotation.x=sw*.55;
@@ -538,68 +456,54 @@ return CLs.map(c=>[c.x,c.y,c.z,c.lantern?1:0]);
 
  // ===== Framework: doors -> maps, with Dlg prompts. Exposed as window.AIKA for tinkering =====
  const DOORS={
-  diner:{map:'diner',color:0xff3a30,group:'social',q:`Do I want food...? If I eat here, I won't have time for the bar tonight.`,after:`I didn't need a drink tonight anyway.`,blocked:`I already ate. The bar can wait.`},
-  bar:{map:'bar',color:0xff3a50,group:'social',q:`Do I want a drink? If I stay here, the diner will close before I'm done.`,after:`I've got leftovers in the fridge.`,blocked:`I'm settled for the night. No bar for me.`},
-  laundromat:{map:'laundromat',color:0x33ffe0,q:`Wash O' Rama. Wanna go in?`},
-  radiostation:{map:'station',color:0xff4050,q:`Head up to the station?`},
-  videorental:{map:'video',color:0x60a0ff,q:`Video Rental's still open. Browse for a while?`},
-  apartments1:{map:'aptlobby',arrive:'street',color:0xffb060,q:`Head up to my apartment?`},
-  gasstation:{map:'convenience',color:0xffd070,q:`The gas station's still open. Grab a snack?`},
-  // closed at night (a string, or an array of lines): edit the copy freely
-  
-  library:{closed:`The library's closed. Of course it is.`},supermarket:{closed:`Closed. The vending machines will have to do.`},bank:{closed:`The bank is closed.`},postoffice:{closed:`The post office is closed.`},
-  mechanics:{closed:`The garage is shut for the night.`},flowershop:{closed:`The flower shop's closed. Maybe in the morning.`},abandonedglassworks:{closed:`Boarded up for years. Not going in there.`},
-  radiotowerfence:{closed:[`DANGER. KEEP OUT. The fence sign says it all.`,`Rusted ladders, live wires and a very long way down. Hard pass.`]},
-  // one mesh, four shops: t = position along the street face (matches the signs)
-  pizzariasalonvideorentaldeli:{multi:[{t:.125,closed:`The pizzeria's closed.`},{t:.375,closed:`The salon's closed.`},{t:.625,map:'video',color:0x60a0ff,q:`Video Rental's still open. Browse for a while?`},{t:.875,closed:`The deli's closed.`}]}};
- // light = index into the LIGHT levels (1 night, 2.2 dusk, 4 bright, 8 preview). Swap placeholder rooms for GLBs later.
+  diner:{map:'diner',group:'social',q:`Do I want food...? If I eat here, I won't have time for the bar tonight.`,after:`I didn't need a drink tonight anyway.`,blocked:`I already ate. The bar can wait.`},
+  bar:{map:'bar',group:'social',q:`Do I want a drink? If I stay here, the diner will close before I'm done.`,after:`I've got leftovers in the fridge.`,blocked:`I'm settled for the night. No bar for me.`},
+  laundromat:{map:'laundromat',q:`Wash O' Rama. Wanna go in?`},
+  radiostation:{map:'station',q:`Head up to the station?`},
+  videorental:{map:'video',q:`Video Rental's still open. Browse for a while?`},
+  apartments1:{map:'aptlobby',arrive:'street',q:`Head up to my apartment?`},
+  gasstation:{map:'convenience',q:`The gas station's still open. Grab a snack?`}};
+ // light = index into the LIGHT levels (1 night, 2.2 dusk, 4 bright, 8 preview).
  const MAPS={
-  diner:{aika:1,inworld:'INT_Diner',doorMk:'DOOR_Diner_dbl_G',autoFloor:1,name:"SAM'S DINER",neon:0xff3a30,scale:.52,floorY:-1,light:4,cd:7,exp:0.17,floor:[.85,.82,.72],fm:4,
-   exits:[{id:'door',at:[-12.8,19.2],in:[1,0],to:'town',ask:'Head back out?',useSpawn:1}],
-   lights:[[0,7,-18,0xffc070,1.4],[0,7,-8,0xffc070,1.4],[0,7,2,0xffc070,1.4],[-10,7,-8,0xffe0b0,1.2],[-10,7,4,0xffe0b0,1.2],[3,6,17,0xffd9a0,1.1],[9,6,15,0xcfe8ff,1],[-7,3,-22,0xff5ad0,1.3],[-14,5,19,0xff3a30,1],[-4,3,26,0xffa060,.8]],
+  diner:{aika:1,inworld:'INT_Diner',doorMk:'DOOR_Diner_dbl_G',autoFloor:1,name:"SAM'S DINER",neon:0xff3a30,light:4,cd:7,exp:0.17,floor:[.85,.82,.72],fm:4,
+   lights:[[0xffc070,1.4],[0xffc070,1.4],[0xffc070,1.4],[0xffe0b0,1.2]], // [colour, strength] for the four room corners
    // colours are looked up by MATERIAL name first, then mesh name: [r,g,b,textureTile]
    cols:{barstoolseat:[.8,.15,.15,6],barstool:[.7,.7,.75,3],seats:[.8,.15,.15,6],ketchuplabel:[.9,.9,.85,6],ketcbup:[.85,.1,.1,6],ketchup:[.85,.1,.1,6],candy1:[.9,.3,.5,6],candy2:[.3,.7,.9,6],candy3:[.9,.8,.2,6],candy4:[.4,.9,.4,6],
     dessertsdisplay:[.85,.8,.7,6],hostessstand:[.4,.28,.2,0],mensroomdoor:[.45,.3,.2,0],ladiesroomdoor:[.45,.3,.2,0],dinerdoors:[.4,.3,.25,0],dinerwalls:[.55,.6,.5,6],ceiling:[.6,.58,.5,6],
     backcounter:[.5,.5,.52,3],counter:[.8,.8,.82,6],sodafountain:[.7,.72,.75,3],shinymetal:[.75,.78,.8,3],napkindispenser:[.7,.7,.7,3],sugars:[.9,.85,.8,6],salt:[.9,.9,.9,6],pepper:[.9,.9,.9,6],
     table:[.75,.75,.7,6],chain:[.5,.5,.5,3],lampshade:[.9,.7,.3,6],register:[.3,.3,.3,6],checks:[.9,.9,.8,6],menus:[.8,.2,.2,6],pitcher:[.8,.85,.9,6],plates:[.95,.95,.92,6],cups:[.9,.9,.9,6],
     glasscarafe:[.8,.9,.9,6],divider:[.45,.3,.2,0],jukebox:[.7,.2,.5,6],planterpot:[.6,.35,.25,6],bark:[.35,.25,.15,6],leaves:[.15,.5,.2,6],crate:[.5,.4,.3,0],foldingchair:[.3,.3,.35,3],cardboard:[.6,.45,.3,6],black:[.12,.12,.14,6],coffeepotglass:[.8,.9,.9,6],mattemetal:[.5,.52,.56,3],metal:[.75,.78,.8,3],metalcounter:[.7,.72,.75,6],sugarpackets:[.9,.85,.8,6],whitepaint:[.8,.82,.85,6]},defCol:[.6,.6,.6,6]},
-  bar:{inworld:'INT_Bar',doorMk:'DOOR_Bar',autoFloor:1,sealed:1,aika:1,exp:0.18,cd:7,exits:[{id:'door',at:'S',to:'town',ask:'Head back out?'}],name:'THE COOP',neon:0xff3a50,size:[24,16],wall:[.3,.22,.3],floor:[.32,.22,.2],prop:[.4,.25,.15],light:2.2,tile:0,
-   lights:[[0,7,0,0xffa060,1.2],[0,7,0,0xff7a60,1.1],[0,7,0,0xffb070,1.1],[0,7,0,0xb08cff,.9]], // only colour+strength are used (they sit at the room's corners)
+  bar:{inworld:'INT_Bar',doorMk:'DOOR_Bar',autoFloor:1,sealed:1,aika:1,exp:0.18,cd:7,name:'THE COOP',neon:0xff3a50,floor:[.32,.22,.2],light:2.2,
+   lights:[[0xffa060,1.2],[0xff7a60,1.1],[0xffb070,1.1],[0xb08cff,.9]], // [colour, strength] for the four room corners
    cols:{barlampshades:[.9,.6,.3,6],barrels:[.45,.3,.18,0],beer:[.85,.6,.15,6],beerlabel:[.9,.85,.7,6],bin:[.3,.3,.32,3],black:[.12,.12,.14,6],cartwheel:[.45,.3,.18,0],chain:[.5,.5,.5,3],checks:[.85,.2,.2,6],cups:[.9,.9,.9,6],drinkspecials:[.16,.22,.18,6],menuframe:[.4,.28,.2,0],menus:[.8,.2,.2,6],metalcounter:[.7,.72,.75,6],plates:[.95,.95,.92,6],register:[.3,.3,.3,6],rope:[.7,.6,.4,6],seats:[.6,.15,.2,6],shinymetal:[.75,.78,.8,3],tvscreen:[.3,.6,.9,6],table:[.5,.35,.22,0],television:[.15,.15,.18,6],wood:[.45,.3,.18,0]},defCol:[.6,.6,.6,6]},
-  laundromat:{aika:1,inworld:'INT_Laundromat',doorMk:'DOOR_Laund_G',name:"WASH O' RAMA",neon:0x33ffe0,scale:1,floorY:-1,light:4,exp:0.18,floor:[.28,.3,.32],exits:[{id:'door',at:[5.3,-19.6],in:[0,1],to:'town',ask:'Head back out?',useSpawn:1}],
-   lights:[[-8,7,-8,0xcfe8ff,1.3],[2,7,-8,0xcfe8ff,1.3],[2,7,1,0xcfe8ff,1.3],[-8,7,1,0xcfe8ff,1.2],[-12.6,4,-17,0x7fb0ff,1.2],[9,3,4,0xffd9a0,.8]],
-   cols:{door:[.45,.3,.2,0],room:[.25,.4,.42,1],washers:[.8,.82,.85,6],dryers:[.8,.82,.85,6],counter:[.5,.32,.2,0],television:[.15,.15,.18,6],cart:[.6,.62,.66,3],bag:[.8,.5,.6,6],armchair:[.8,.4,.2,6],lawnchair:[.3,.6,.4,3],gumball:[.9,.2,.2,6],clock:[.9,.9,.85,6],coin:[.5,.55,.7,6],table:[.55,.4,.3,0],chair:[.5,.3,.25,6],hanger:[.7,.7,.75,3],folded:[.95,.75,.9,6],soap:[.3,.5,.9,6],linolium:[.28,.3,.32,6],whitepaint:[.8,.82,.85,6],beige:[.75,.7,.62,6],metalcounter:[.7,.72,.75,6],carts:[.6,.62,.66,3],washerglass:[.55,.75,.85,6],black:[.12,.12,.14,6],couch:[.8,.4,.2,6],teal:[.2,.6,.6,6],purple:[.6,.3,.7,6],circleopensign:[.2,1,.9,6],mattemetal:[.5,.52,.56,3],metal:[.75,.78,.8,3],clockfaces:[.9,.9,.85,6],clockpost:[.5,.5,.55,6],coinmachine:[.5,.55,.7,6],gumballs:[.9,.2,.2,6],red:[.9,.2,.2,6],soapdispenser:[.3,.5,.9,6],television:[.15,.15,.18,6],tvscreen:[.3,.6,.9,6]},defCol:[.6,.6,.6,6]},
+  laundromat:{aika:1,inworld:'INT_Laundromat',doorMk:'DOOR_Laund_G',name:"WASH O' RAMA",neon:0x33ffe0,light:4,exp:0.18,floor:[.28,.3,.32],
+   lights:[[0xcfe8ff,1.3],[0xcfe8ff,1.3],[0xcfe8ff,1.3],[0xcfe8ff,1.2]], // [colour, strength] for the four room corners
+   cols:{door:[.45,.3,.2,0],room:[.25,.4,.42,1],washers:[.8,.82,.85,6],dryers:[.8,.82,.85,6],counter:[.5,.32,.2,0],television:[.15,.15,.18,6],cart:[.6,.62,.66,3],bag:[.8,.5,.6,6],armchair:[.8,.4,.2,6],lawnchair:[.3,.6,.4,3],gumball:[.9,.2,.2,6],clock:[.9,.9,.85,6],coin:[.5,.55,.7,6],table:[.55,.4,.3,0],chair:[.5,.3,.25,6],hanger:[.7,.7,.75,3],folded:[.95,.75,.9,6],soap:[.3,.5,.9,6],linolium:[.28,.3,.32,6],whitepaint:[.8,.82,.85,6],beige:[.75,.7,.62,6],metalcounter:[.7,.72,.75,6],carts:[.6,.62,.66,3],washerglass:[.55,.75,.85,6],black:[.12,.12,.14,6],couch:[.8,.4,.2,6],teal:[.2,.6,.6,6],purple:[.6,.3,.7,6],circleopensign:[.2,1,.9,6],mattemetal:[.5,.52,.56,3],metal:[.75,.78,.8,3],clockfaces:[.9,.9,.85,6],clockpost:[.5,.5,.55,6],coinmachine:[.5,.55,.7,6],gumballs:[.9,.2,.2,6],red:[.9,.2,.2,6],soapdispenser:[.3,.5,.9,6],tvscreen:[.3,.6,.9,6]},defCol:[.6,.6,.6,6]},
   station:{inworld:'INT_RadioStation',lobby:'INT_RadioLobby',/* lobby = extra interior group that stays visible from the street */doors3:[ // a = the low x/z side, b = the high side
    {ax:'x',box:[87.5,87.5,257.8,260.9],a:[85.4,258.6],b:[89.2,259.4]}, // hallway door 1
    {ax:'x',box:[87.5,87.5,267.8,270.9],a:[85.7,269.4],b:[89.2,269.4]}, // hallway door 2
    {ax:'z',box:[85.1,87.5,261,261],a:[86.3,259.2],b:[86.3,262.8]}], // studio door, inside door 1
-   doorMk:'DOOR_RadioStation',fy:-9.2,autoFloor:1,eDoors:1,walk:['stairs'],glass:['window'],slab:-0.4,
+   doorMk:'DOOR_RadioStation',fy:-9.2,autoFloor:1,walk:['stairs'],glass:['window'],slab:-0.4,
    fb:[77.8,92.2,253.4,273.9],floors:[{x0:77.8,x1:87.5,z0:253.4,z1:273.9,y:-0.4},{x0:87.5,x1:94.3,z0:253.4,z1:261.1,y:-0.4,vis:false},{x0:87.5,x1:89.3,z0:261.1,z1:266.2,y:-0.4,vis:false},{x0:92.2,x1:94.3,z0:261.1,z1:266.2,y:-0.4,vis:false},{x0:87.5,x1:94.3,z0:266.2,z1:273.9,y:-0.4,vis:false}], // upstairs rooms (visible) + corridor ground around the stairwell opening
-   name:'HLO 90.8 FM',neon:0xff4050,scale:.6,floorY:-5.05,light:3.2,cd:7,aika:1,exp:0.2,floor:[.2,.18,.18],
-   lights:[[-3.8,0,.5,0xffc080,1.6],[-5,1.5,-.5,0xff2030,1.2],[3,0,5,0x6080ff,1],[9,0,6,0xffd0a0,.9],[1.5,-2,8,0xffb070,.9],[-2,3,6,0xffe0b0,.8]],
-   cols:{boardcream:[.88,.85,.78,6],boarddark:[.17,.17,.19,6],micred:[.79,.1,.07,6],pad1:[.76,.2,.12,6],pad2:[.85,.48,.12,6],pad3:[.82,.72,.12,6],pad4:[.2,.62,.32,6],pad5:[.17,.43,.76,6],pad6:[.5,.23,.67,6],screenmain:[.06,.22,.18,6],'@soundproof':[.14,.14,.17,6],'@wall':[.35,.28,.22,0],door:[.4,.3,.22,0],onair:[.9,.1,.15,6],wall:[.35,.28,.22,0],desk:[.45,.3,.2,0],mixer:[.2,.2,.24,6],turntable:[.18,.18,.2,6],clock:[.9,.9,.8,6],lawnchair:[.3,.6,.4,3],chair:[.35,.2,.2,6],crate:[.2,.2,.25,3],records:[.15,.15,.18,6],cassette:[.8,.6,.2,6],casette:[.8,.6,.2,6],headphones:[.2,.2,.25,6],phone:[.7,.7,.65,6],mic:[.5,.5,.55,3],filecabinet:[.4,.45,.4,3],shelves:[.4,.28,.2,0],partition:[.4,.4,.45,3],trash:[.3,.3,.3,3],box:[.55,.42,.28,6],biggulp:[.9,.3,.5,6],soda:[.8,.2,.2,6],backpack:[.3,.5,.7,6],foldingtable:[.5,.4,.3,0],carts:[.4,.4,.45,3],wire:[.1,.1,.1,6],albumcover:[.8,.3,.5,6],bark:[.35,.25,.18,0],beige:[.62,.56,.48,1],blackcloth:[.12,.12,.14,6],blackleather:[.1,.1,.12,6],black:[.12,.12,.14,6],cardboard:[.6,.45,.3,6],cassettetape:[.8,.6,.2,6],clockfaces:[.9,.9,.8,6],clockpost:[.5,.5,.55,3],goldmetal:[.85,.7,.25,3],interiordoors:[.45,.38,.32,0],jazzcup:[.3,.6,.7,6],leaves:[.2,.5,.25,6],linolium:[.5,.48,.45,2],mattemetal:[.5,.52,.56,3],metal:[.75,.78,.8,3],milkcrate:[.2,.2,.25,3],planterpot:[.5,.3,.2,0],purple:[.45,.2,.55,6],sodacan:[.8,.2,.2,6],tamface:[.9,.75,.65,6],tamskin:[.9,.75,.65,6],teal:[.15,.5,.5,0],tunerandneedle:[.7,.7,.65,3],turntable:[.18,.18,.2,6],videoshelves:[.4,.3,.22,0],walls:[.5,.42,.35,1],whitehair:[.9,.9,.85,6],wood:[.45,.3,.18,0],circle003:[.55,.5,.45,3]},defCol:[.5,.45,.4,6]},
-  // ---- placeholder rooms. exits: at = S/N/E/W wall, to = map id or 'town', arrive = the portal id to appear at. bare = no counter/stools
+   name:'HLO 90.8 FM',neon:0xff4050,light:3.2,cd:7,aika:1,exp:0.2,floor:[.2,.18,.18],
+   lights:[[0xffc080,1.6],[0xff2030,1.2],[0x6080ff,1],[0xffd0a0,.9]], // [colour, strength] for the four room corners
+   cols:{boardcream:[.88,.85,.78,6],boarddark:[.17,.17,.19,6],micred:[.79,.1,.07,6],pad1:[.76,.2,.12,6],pad2:[.85,.48,.12,6],pad3:[.82,.72,.12,6],pad4:[.2,.62,.32,6],pad5:[.17,.43,.76,6],pad6:[.5,.23,.67,6],screenmain:[.06,.22,.18,6],'@soundproof':[.14,.14,.17,6],'@wall':[.35,.28,.22,0],door:[.4,.3,.22,0],onair:[.9,.1,.15,6],desk:[.45,.3,.2,0],mixer:[.2,.2,.24,6],turntable:[.18,.18,.2,6],clock:[.9,.9,.8,6],lawnchair:[.3,.6,.4,3],chair:[.35,.2,.2,6],crate:[.2,.2,.25,3],records:[.15,.15,.18,6],cassette:[.8,.6,.2,6],casette:[.8,.6,.2,6],headphones:[.2,.2,.25,6],phone:[.7,.7,.65,6],mic:[.5,.5,.55,3],filecabinet:[.4,.45,.4,3],shelves:[.4,.28,.2,0],partition:[.4,.4,.45,3],trash:[.3,.3,.3,3],box:[.55,.42,.28,6],biggulp:[.9,.3,.5,6],soda:[.8,.2,.2,6],backpack:[.3,.5,.7,6],foldingtable:[.5,.4,.3,0],carts:[.4,.4,.45,3],wire:[.1,.1,.1,6],albumcover:[.8,.3,.5,6],bark:[.35,.25,.18,0],beige:[.62,.56,.48,1],blackcloth:[.12,.12,.14,6],blackleather:[.1,.1,.12,6],black:[.12,.12,.14,6],cardboard:[.6,.45,.3,6],cassettetape:[.8,.6,.2,6],clockfaces:[.9,.9,.8,6],clockpost:[.5,.5,.55,3],goldmetal:[.85,.7,.25,3],interiordoors:[.45,.38,.32,0],jazzcup:[.3,.6,.7,6],leaves:[.2,.5,.25,6],linolium:[.5,.48,.45,2],mattemetal:[.5,.52,.56,3],metal:[.75,.78,.8,3],milkcrate:[.2,.2,.25,3],planterpot:[.5,.3,.2,0],purple:[.45,.2,.55,6],sodacan:[.8,.2,.2,6],tamface:[.9,.75,.65,6],tamskin:[.9,.75,.65,6],teal:[.15,.5,.5,0],tunerandneedle:[.7,.7,.65,3],videoshelves:[.4,.3,.22,0],walls:[.5,.42,.35,1],whitehair:[.9,.9,.85,6],wood:[.45,.3,.18,0],circle003:[.55,.5,.45,3]},defCol:[.5,.45,.4,6]},
+  // ---- portals: wPortals = explicit doorways, wSpawns = named arrival points, wElev = the lift
   aptlobby:{aika:1,inworld:'INT_Lobby',doorMk:'DOOR_Apt',fy:-1.38,sealed:1,
    // the street doors are a cut (the lobby sits above the grass): this portal is the doors' inside, on the long east wall across from the desk; arrival is a couple of steps in, facing west
    wPortals:[{id:'street',at:[44.3,136],sp:[43,136],hd:[-1,0],to:'town',ask:'Head back out?'}],
    wSpawns:{elevator:[32.9,143.5,1,0]},
    wElev:{doorL:'ElevatorDoorL',doorR:'ElevatorDoorR',box:'Elevator',in:[32.9,143.5],front:[37.8,143.5]},
-   name:'LOBBY',neon:0xffb060,scale:.5,floorY:-3.8,light:4,cd:7,exp:0.18,floor:[.58,.5,.44],fm:4,
-   // street door = the Spawn empty on the east wall. Elevator: doors shrink to open/close; 'in' = where she stands inside, 'front' = where she steps out / the E prompt
-   exits:[{id:'street',at:[20.9,-12.6],in:[-1,0],to:'town',ask:'Head back out?',useSpawn:1}],
-   spawns:{elevator:[-2.8,9.4,1,0]},
-   elev:{doorL:'ElevatorDoorL',doorR:'ElevatorDoorR',box:'Elevator',in:[-2.8,9.4],front:[3.4,9.4]},
-   lights:[[10.3,8,7.1,0xe8f0ff,1.3],[10.3,8,-3.5,0xe8f0ff,1.3],[10.3,8,-14,0xe8f0ff,1.3],[-4.4,5.5,9.4,0xfff0d0,1],[3.5,7,9.4,0xfff0d0,.9],[18,7,-12.6,0xfff0d0,.9],[17,7,2,0xe8f0ff,.8],[3,7,-18,0xe8f0ff,.8]],
+   name:'LOBBY',neon:0xffb060,light:4,cd:7,exp:0.18,floor:[.58,.5,.44],fm:4,
+   lights:[[0xe8f0ff,1.3],[0xe8f0ff,1.3],[0xe8f0ff,1.3],[0xfff0d0,1]], // [colour, strength] for the four room corners
    cols:{aptmailboxes:[.6,.62,.65,6],bronze:[.7,.5,.25,3],citymap:[.75,.7,.55,6],metal:[.72,.74,.77,3],nameplate:[.8,.65,.2,3],trunk:[.35,.25,.18,0],walls:[.62,.56,.5,4],whitepaint:[.8,.82,.85,6],wood:[.45,.3,.18,0],lightfixture:[.9,.9,.85,6],light:[1.6,1.6,1.4,6],desk:[.5,.36,.26,6],planterpot:[.6,.35,.25,6],bark:[.35,.25,.18,6],leaves:[.25,.5,.3,6],frame:[.35,.25,.2,6],painting:[.6,.4,.7,6],
     elevatordoor:[.72,.74,.77,6],elevator:[.55,.57,.6,6],lobby:[.62,.56,.5,4],bench:[.45,.32,.22,6],chair:[.4,.3,.25,6],phone:[.85,.85,.8,6],mailvoxes:[.6,.62,.65,6]},defCol:[.6,.55,.5,6]},
   apartment:{aika:1,inworld:'INT_Apt',doorMk:'DOOR_Apt',fy:6.57,noGlow:1,autoDoors:1,glass:['glass','patiodoors'],hide:['LOC_Apt'],elevArrive:1, /* hide: world nodes that vanish while you are inside, so the windows look out at the real map */
    // front door = the Door panel in the south wall at x 30.4-32.5; the lift's arrival point is directly above the elevator car in the lobby
    wPortals:[{id:'door',at:[31.45,144.6],sp:[31.45,144.6],hd:[0,-1],to:'aptlobby',arrive:'elevator',ask:'Head out?'}],
    wSpawns:{elevator:[33,143.5,0,-1]},
-   name:"AIKA'S PLACE",neon:0x66c8ff,scale:.5,floorY:-5.1,light:2.2,cd:7,exp:0.22,ownFloor:1,floor:[.3,.26,.24],
-   // front door = the 5.2-wide panel in the south wall (x -8.9..-3.7); arrival from the elevator uses the Spawn empty beside it
-   exits:[{id:'door',at:[-6.3,16.4],in:[0,-1],to:'aptlobby',arrive:'elevator',ask:'Head out?',useSpawn:1}],
-   lights:[[-43.6,3,-13.5,0xffd9a0,1.1],[-11.8,3,1.8,0xffd9a0,1.1],[-15,-1.5,15,0x7fa8ff,.7],[0,2.5,4.1,0x6f86d8,.55],[0,2.5,9.7,0x6f86d8,.55],[-13.6,2.5,-14,0x6f86d8,.5],[-12,2,-9,0xffe8c0,.6],[-37,2,13,0x6f86d8,.5],[-20,5,8,0xffd9a0,.5]],
+   name:"AIKA'S PLACE",neon:0x66c8ff,light:2.2,cd:7,exp:0.22,floor:[.3,.26,.24],
+   lights:[[0xffd9a0,1.1],[0xffd9a0,1.1],[0x7fa8ff,.7],[0x6f86d8,.55]], // [colour, strength] for the four room corners
    cols:{bronze:[.7,.5,.25,3],door:[.45,.3,.2,0],graffitiart:[.6,.3,.7,6],granite:[.35,.35,.38,6],jazzcup:[.3,.6,.7,6],purple:[.45,.2,.55,6],records:[.15,.15,.18,6],teal:[.15,.5,.5,0],television:[.15,.15,.18,6],tunerandneedle:[.7,.7,.65,3],vhs:[.12,.12,.16,6],whitepaint:[.8,.82,.85,6],wood:[.45,.3,.18,0],bedframe:[.4,.28,.2,6],bedspreadfold:[.62,.4,.58,6],bedspread:[.55,.3,.5,3],sheets:[.85,.85,.9,6],pillow:[.9,.85,.9,6],couch:[.4,.5,.4,6],
     closetdoor:[.5,.38,.3,6],walls:[.46,.42,.48,4],counters:[.8,.78,.72,6],cabinets:[.5,.34,.22,6],sink:[.8,.82,.85,6],linolium:[.72,.68,.5,1],
     laundrybasket:[.85,.8,.7,3],hoodie:[.45,.3,.6,6],clothing2:[.3,.4,.6,6],clothing3:[.7,.35,.3,6],windowpane:[.8,.8,.82,6],curtains:[.6,.3,.35,3],
@@ -612,21 +516,13 @@ return CLs.map(c=>[c.x,c.y,c.z,c.lantern?1:0]);
     pizzabox:[.8,.7,.5,6],triptych:[.5,.4,.7,6],zong:[.3,.3,.35,6],phone:[.85,.85,.8,6],trash:[.4,.4,.42,6],tvstand:[.35,.25,.2,6],tv:[.15,.15,.17,6],
     vhsstack:[.2,.2,.25,6],gameblok:[.3,.3,.5,6],controller:[.4,.4,.45,6],remote:[.15,.15,.17,6],bookshelf:[.45,.32,.22,6],speaker:[.2,.2,.22,6],
     lawnchair:[.4,.6,.5,3],steamertrunk:[.4,.3,.22,6],outsidetable:[.5,.5,.52,6],microwave:[.8,.8,.82,6],stove:[.8,.8,.82,6],armchair:[.4,.5,.4,6],clock:[.8,.75,.6,6],'beer.001':[.32,.18,.07,6],beer:[.32,.18,.07,6],'beerlabel.001':[.9,.85,.7,6],beerlabel:[.9,.85,.7,6],milkcarton:[.93,.94,.96,6],sauce:[.7,.08,.05,6],saucelabel:[.92,.78,.25,6],leftovers:[.55,.4,.2,6],blueplastic:[.2,.4,.75,6],picklejar:[.5,.58,.28,6],mattemetal:[.55,.57,.6,6]},defCol:[.6,.55,.5,6]},
-  video:{inworld:'INT_VideoRental',doorMk:'DOOR_Video_G',autoFloor:1,aika:1,exp:0.18,cd:7,name:'VIDEO PLUS',neon:0x60a0ff,size:[26,16],wall:[.22,.26,.42],floor:[.28,.28,.38],prop:[.3,.35,.6],light:4,tile:6,
-   exits:[{id:'door',at:'S',to:'town',ask:'Head back out?'}],
-   lights:[[0,7,0,0xcfe0ff,1.2],[0,7,0,0xb8c8ff,1.2],[0,7,0,0xffd9a0,1],[0,7,0,0xd0a0ff,1]], // only colour+strength are used (they sit at the room's corners)
+  video:{inworld:'INT_VideoRental',doorMk:'DOOR_Video_G',autoFloor:1,aika:1,exp:0.18,cd:7,name:'VIDEO PLUS',neon:0x60a0ff,floor:[.28,.28,.38],light:4,
+   lights:[[0xcfe0ff,1.2],[0xb8c8ff,1.2],[0xffd9a0,1],[0xd0a0ff,1]], // [colour, strength] for the four room corners
    cols:{walls:[.32,.36,.55,1],videoshelves:[.4,.45,.75,6],vhs:[.1,.1,.14,6],bigdisplay:[.9,.2,.7,6],candydisplay:[.9,.3,.55,6],cyskoboxes:[.6,.45,.3,6],iggy:[.85,.82,.75,6],redgem:[.95,.1,.2,6],light:[1.6,1.6,1.4,6],lightfixture:[.9,.9,.85,6],metalcounter:[.7,.72,.75,6],register:[.25,.28,.3,6]},defCol:[.6,.6,.6,6]},
-  convenience:{aika:1,inworld:'INT_GasStation',doorMk:'DOOR_Gas_G',autoFloor:1,inOff:[0,.8],name:'GAS & GO',neon:0xffd070,scale:.5,floorY:-1.13,light:4,cd:7,exp:0.18,floor:[.62,.64,.6],fm:4,
-   // entrance = south wall by the Spawn empty
-   exits:[{id:'door',at:[9.3,-7.3],in:[0,1],to:'town',ask:'Head back out?',useSpawn:1}],
-   lights:[[11,15,2,0xe8f0ff,1.3],[11,15,12,0xe8f0ff,1.3],[11,15,21,0xe8f0ff,1.2],[24,15,4,0xfff0d0,1.2],[24,15,12,0xfff0d0,1.2],[24,15,22,0xfff0d0,1.2],[36,15,4,0xe8f0ff,1.2],[36,15,16,0xe8f0ff,1.2],[6.3,8,22,0xff4fd0,1.2],[41,7,22,0x60e0ff,1.1],[7,7,10,0xffd9a0,1]],
+  convenience:{aika:1,inworld:'INT_GasStation',doorMk:'DOOR_Gas_G',autoFloor:1,inOff:[0,.8],name:'GAS & GO',neon:0xffd070,light:4,cd:7,exp:0.18,floor:[.62,.64,.6],fm:4,
+   lights:[[0xe8f0ff,1.3],[0xe8f0ff,1.3],[0xe8f0ff,1.2],[0xfff0d0,1.2]], // [colour, strength] for the four room corners
    cols:{walls:[.62,.66,.6,1],floor:[.5,.5,.5,6],foldingchair:[.3,.3,.35,3],aisleshelves:[.85,.85,.9,3],stuffuptop:[.9,.4,.3,6],shelves:[.85,.85,.9,3],drinksfridges:[.55,.8,.9,3],sunglassesrack:[.3,.3,.35,3],aisledisplay:[.9,.6,.2,6],chipsdisplay:[.95,.35,.2,6],booksdisplay:[.5,.3,.6,6],crate:[.5,.4,.3,0],tabletop:[.85,.85,.8,6],table:[.55,.4,.3,0],icecreamcase:[.9,.9,.95,6],counterdisplay:[.9,.6,.8,6],candydisplay:[.9,.3,.55,6],counter:[.7,.45,.3,0],cardsrack:[.3,.5,.8,6],metal:[.75,.78,.8,3],black:[.12,.12,.14,6],coffeepotglass:[.5,.35,.25,6],cups:[.95,.95,.95,6],stirrercup:[.9,.9,.9,6],stirrers:[.9,.8,.4,6],sugarshaker:[.9,.9,.9,6],register:[.25,.28,.3,6],takeapenny:[.8,.5,.2,6],slushmachine:[.3,.75,.95,6],slushybutton1:[.95,.2,.4,6],slushybutton2:[.3,.9,.4,6],slushybutton3:[.95,.9,.2,6],cupholder:[.9,.2,.3,6],cardboard:[.6,.45,.3,6],bigdisplay:[.9,.2,.7,6],lightfixture:[.9,.9,.85,6],light:[1.6,1.6,1.4,6],newspapers:[.85,.85,.8,6],cyskoboxes:[.6,.45,.3,6],wood:[.5,.35,.2,0],green:[.2,.6,.3,6],lottotickets:[.95,.85,.3,6],jazzcup:[.3,.6,.7,6]},defCol:[.6,.6,.6,6]}};
  const RM={};
- // Glass: any mesh whose MATERIAL or mesh name contains 'glass' or 'window' gets this night-skyline view (unlit, so it glows)
- let GM=null;const glassMat=()=>{if(GM)return GM;const cv=document.createElement('canvas');cv.width=256;cv.height=64;const x=cv.getContext('2d'),gr=x.createLinearGradient(0,0,0,64);gr.addColorStop(0,'#0a0c22');gr.addColorStop(1,'#2a2448');x.fillStyle=gr;x.fillRect(0,0,256,64);
-  let sd=5;const r=()=>(sd=sd*16807%2147483647)/2147483647;x.fillStyle='#9aa8ff';for(let i=0;i<30;i++)x.fillRect(r()*256|0,r()*24|0,1,1);
-  for(let bx=0;bx<256;){const w=8+(r()*16|0),h=14+(r()*34|0);x.fillStyle='#07080f';x.fillRect(bx,64-h,w,h);for(let k=0;k<h/5;k++)if(r()<.35){x.fillStyle=r()<.8?'#ffc880':'#8fd0ff';x.fillRect(bx+1+(r()*(w-3)|0),64-h+2+k*5,1,2)}bx+=w+1}
-  x.fillStyle='#ff3040';x.fillRect(214,6,2,2);const tx=new T.CanvasTexture(cv);tx.magFilter=tx.minFilter=T.NearestFilter;tx.wrapS=T.RepeatWrapping;tx.wrapT=T.ClampToEdgeWrapping;return GM=new T.ShaderMaterial({uniforms:{uRes:U.uRes,uSnap:{value:1},uTex:{value:tx}},side:T.DoubleSide,vertexShader:VS,fragmentShader:GFS})};
  // Etched divider glass (material DividerGlass only): clear pane with a frosted city skyline, its own material so it can be changed alone
  const etchedMat=o=>{const b=new T.Box3().setFromObject(o),sz=b.getSize(V(0,0,0)),ax=sz.x>sz.z?0:1,len=Math.max(sz.x,sz.z),W=1280,H=128,cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d');
   let sd=11;const r=()=>(sd=sd*16807%2147483647)/2147483647,fr=a=>'rgba(225,240,235,'+a+')',box=(a,bx,by,w,h)=>{x.fillStyle=fr(a);x.fillRect(bx|0,by|0,w|0,h|0)},cut=(bx,by,w,h)=>x.clearRect(bx|0,by|0,w|0,h|0);
@@ -641,23 +537,12 @@ return CLs.map(c=>[c.x,c.y,c.z,c.lantern?1:0]);
   return new T.ShaderMaterial({uniforms:{uRes:U.uRes,uSnap:{value:1},uTex:{value:tx},uMin:{value:b.min.clone()},uDim:{value:new T.Vector2(len,sz.y)},uAx:{value:ax}},transparent:true,depthWrite:false,vertexShader:VS,
    fragmentShader:`uniform sampler2D uTex;uniform vec3 uMin;uniform vec2 uDim;uniform float uAx;varying vec3 vW;void main(){vec3 q=vW-uMin;vec2 uv=vec2((uAx<.5?q.x:q.z)/uDim.x,q.y/uDim.y);vec4 e=texture2D(uTex,uv);float rim=step(.95,uv.y);vec3 glass=vec3(.55,.8,.75),col=mix(glass,e.rgb*(.82+.18*uv.y),e.a);col=mix(col,vec3(.75,.95,.9),rim);gl_FragColor=vec4(col,max(max(.1,e.a*.9),rim*.7));}`})};
  let CG=null;const clearGlassMat=()=>CG||(CG=new T.ShaderMaterial({uniforms:{uRes:U.uRes,uSnap:{value:1}},side:T.DoubleSide,transparent:true,depthWrite:false,vertexShader:VS,fragmentShader:`varying vec3 vW;void main(){float g=step(.93,.5+.5*sin((vW.x+vW.y*1.7+vW.z)*3.));gl_FragColor=vec4(vec3(.55,.75,.95)*(.9+.3*g),.07+.09*g);}`}));
- const mkPortal=(e,x,z,sx,sz,hd,col)=>({id:e.id,to:e.to,arrive:e.arrive,ask:e.ask,x,z,sx,sz,hd,sup:0});
- async function room(id){if(RM[id])return RM[id];const c=MAPS[id];if(c.inworld&&INTM[c.inworld]&&doorFrame(c.doorMk,c.inworld))return RM[id]=inRoom(id,c);if(!c.size){console.error('[rooms] "'+id+'" has no in-world interior: expected a '+(c.inworld||'INT_*')+' group and a '+(c.doorMk||'DOOR_*')+' marker in the world GLB');return null}const ox=1500+Object.keys(MAPS).indexOf(id)*120,[w,d]=c.size,h=8,x0=ox-w/2,x1=ox+w/2,z0=-d/2,z1=d/2;
-  const bx=(x,y,z,sx,sy,sz,m,solid=1)=>{const o=new T.Mesh(new T.BoxGeometry(sx,sy,sz),m);o.position.set(x,GY+y,z);o.updateMatrixWorld();sc.add(o);if(solid)coll.push(o);return o},wm=mat(c.wall,0,0,0,0,1,c.tile);
-  ground.push(bx(ox,-.5,0,w,1,d,mat(c.floor,0,0,2,0,0),0));bx(ox,h+.5,0,w,1,d,mat([.12,.12,.15],0,0,0,0,1,6),0);
-  bx(ox,h/2,z0-.5,w,h,1,wm);bx(ox,h/2,z1+.5,w,h,1,wm);bx(x0-.5,h/2,0,1,h,d,wm);bx(x1+.5,h/2,0,1,h,d,wm);
-  if(!c.bare){bx(ox,1.1,z0+2.5,w*.6,2.2,2.4,mat(c.prop,0,0,0,0,1,0));for(let i=0;i<4;i++)bx(ox-w*.25+i*w*.17,.8,z0+5,1,1.6,1,mat(c.prop,0,0,0,0,1,3))}
-  const n0=lights.length;sign(c.name,c.neon,new T.Box3(V(x0,GY,z0),V(x1,GY+7,z0+1)),{a:'z',p:z0+.3,s:1},.5,1);const il=lights.splice(n0);il.push({p:V(ox,GY+6,0),c:new T.Color(0xffd9a0),i:1.6});
-  const PS={S:[ox,z1-1.2,0,-1],N:[ox,z0+1.2,0,1],E:[x1-1.2,0,-1,0],W:[x0+1.2,0,1,0]},portals=c.exits.map(e=>{const[x,z,ix,iz]=PS[e.at];return mkPortal(e,x,z,x+ix*3.4,z+iz*3.4,Math.atan2(ix,iz),c.neon)});
-  return RM[id]={lights:il,light:c.light,cd:c.cd,b:{x0:x0+1.5,x1:x1-1.5,z0:z0+1.5,z1:z1-1.5},portals}}
+ const mkPortal=(e,x,z,sx,sz,hd)=>({id:e.id,to:e.to,arrive:e.arrive,ask:e.ask,x,z,sx,sz,hd,sup:0});
+ async function room(id){if(RM[id])return RM[id];const c=MAPS[id];if(c.inworld&&INTM[c.inworld]&&doorFrame(c.doorMk,c.inworld))return RM[id]=inRoom(id,c);console.error('[rooms] "'+id+'" has no in-world interior: expected a '+(c.inworld||'INT_*')+' group and a '+(c.doorMk||'DOOR_*')+' marker in the world GLB');return null}
  const doors=[];
- spots.forEach(sp=>{const key=sp.n.toLowerCase().replace(/ /g,''),c0=DOORS[key],f=c0&&face(sp.b);if(!f)return;const b=sp.b;
-  (c0.multi||[{...c0,t:.5}]).forEach((c,i)=>{const al=f.a==='x'?b.min.z+(b.max.z-b.min.z)*c.t:b.min.x+(b.max.x-b.min.x)*c.t,o=f.p+f.s*2.8,x=f.a==='x'?o:al,z=f.a==='x'?al:o;
-   doors.push({key:key+i,c,x,z,nx:f.a==='x'?f.s:0,nz:f.a==='z'?f.s:0,sup:0})})});
- // ===== markers straight from the map GLB: DOOR_ empties, CAM_ cameras, HOP_ empties, INT_ interiors (built in place, shown only while inside)
- const WM=window.__WORLD,MK={doors:{},cams:[],hops:[]};
- {WM.updateMatrixWorld(true);WM.traverse(o=>{if(o.isCamera&&/^CAM_/i.test(o.name))MK.cams.push({n:o.name,p:o.getWorldPosition(V(0,0,0)),q:o.getWorldQuaternion(new T.Quaternion()),f:o.fov});
-   else if(/^DOOR_/i.test(o.name))MK.doors[o.name]=o.getWorldPosition(V(0,0,0));else if(/^HOP_/i.test(o.name))MK.hops.push({n:o.name,p:o.getWorldPosition(V(0,0,0))})})}
+ // ===== markers straight from the map GLB: DOOR_ empties, HOP_ empties, INT_ interiors (built in place, shown only while inside)
+ const WM=window.__WORLD,MK={doors:{},hops:[]};
+ {WM.updateMatrixWorld(true);WM.traverse(o=>{if(/^DOOR_/i.test(o.name))MK.doors[o.name]=o.getWorldPosition(V(0,0,0));else if(/^HOP_/i.test(o.name))MK.hops.push({n:o.name,p:o.getWorldPosition(V(0,0,0))})})}
  // a DOOR_ empty has no facing, so work it out: the street side is whichever way points away from the middle of its interior
  const doorFrame=(dn,inn)=>{const p=MK.doors[dn],I=WM.getObjectByName(inn);if(!p||!I)return null;const bb=new T.Box3().setFromObject(I),w=[[Math.abs(p.x-bb.min.x),-1,0],[Math.abs(p.x-bb.max.x),1,0],[Math.abs(p.z-bb.min.z),0,-1],[Math.abs(p.z-bb.max.z),0,1]].sort((a,b)=>a[0]-b[0])[0];return{p,bb,nx:w[1],nz:w[2]}}; // the door sits on the wall of the interior's box it is closest to; nx,nz = that wall's outward direction
  const DOORW={laundromat:{dm:'DOOR_Laund_G',int:'INT_Laundromat'},diner:{dm:'DOOR_Diner_dbl_G',int:'INT_Diner'},gasstation:{dm:'DOOR_Gas_G',int:'INT_GasStation'},bar:{dm:'DOOR_Bar',int:'INT_Bar'},videorental:{dm:'DOOR_Video_G',int:'INT_VideoRental'},radiostation:{dm:'DOOR_RadioStation',int:'INT_RadioStation'},apartments1:{dm:'DOOR_Apt',int:'INT_Lobby'}}; // (the lobby's glass double doors get no ring: she only goes in there by cutscene)
@@ -665,11 +550,6 @@ return CLs.map(c=>[c.x,c.y,c.z,c.lantern?1:0]);
   doors.push({key:k+'W',c:{...c,map:c.map||k,arrive:c.arrive||'door'},x,z,nx:f.nx,nz:f.nz,sup:0})}
  const AMB_OUT=.75; // how bright interiors look from the street
  function inRoom(id,c){const lob=(c.lobby&&INTM[c.lobby])||[],ms=INTM[c.inworld].concat(lob),f=doorFrame(c.doorMk,c.inworld),bb=f.bb,fy=c.fy!==undefined?c.fy:bb.min.y,ground0=[],coll0=[],dl=[]; // fy: first-floor height when the lowest geometry sits below the real floor
-  // eDoors: doors stay closed and solid; OPEN fades Aika through. Finds 'Door' meshes, plus the upright door-sized faces inside InteriorDoors
-  const swing={};if(c.eDoors)ms.forEach(o=>{const n=(o.material&&o.material.name)||'';if(!/^(interior)?doors?$/i.test(n))return;o.updateWorldMatrix(true,false);
-   const add=b=>{const s=b.getSize(V(0,0,0)),w=Math.max(s.x,s.z);if(Math.min(s.x,s.z)<.3&&s.y>3&&s.y<4.5&&w>2&&w<4){const q=b.getCenter(V(0,0,0));swing[q.x.toFixed(0)+','+q.z.toFixed(0)]={q,ax:s.x<s.z?'x':'z',y:b.min.y}}};
-   if(/^doors?$/i.test(n)){add(new T.Box3().setFromObject(o));return}
-   const a=o.geometry.attributes.position,ix=o.geometry.index;for(let t=0,N=ix?ix.count:a.count;t<N;t+=3)add(new T.Box3().setFromPoints([0,1,2].map(j=>V(0,0,0).fromBufferAttribute(a,ix?ix.getX(t+j):t+j).applyMatrix4(o.matrixWorld))))});
   ms.forEach(o=>{const mnm=((o.material&&o.material.name)||'').toLowerCase(),n=mnm+' '+o.name.toLowerCase(),q=c.cols[mnm]?mnm:Object.keys(c.cols).find(z=>n.includes(z)),v=q?c.cols[q]:c.defCol;
    o.userData.mn=o.userData.mn||mnm;o.material=mat([v[0],v[1],v[2]],0,0,0,AMB_OUT,1,v[3],v[3],1);Object.assign(o.material,{polygonOffset:true,polygonOffsetFactor:0/*was -2: slope offset bled through walls*/,polygonOffsetUnits:-6}); // pieces lying flush on another surface (washer doors, TV screen) get pulled a bit further forward // interior always wins over the building's own floor slab (they sit only 0.01 apart)
    {const sm=signMat(o,mnm);if(sm)o.material=sm} // painted sign (the laundromat's oval OPEN)
@@ -696,10 +576,10 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
    if(r.vis===false)m.visible=false;else{Object.assign(m.material,{polygonOffset:true,polygonOffsetFactor:id==='station'?-2:0 /* floors beat the building slab */,polygonOffsetUnits:-6});ms.push(m)}m.updateMatrixWorld();sc.add(m);ground0.push(m)}); // extra floors (upper storeys): visible ones are lit like the room, invisible ones just give ground
   const fl=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2]),new T.MeshBasicMaterial());fl.rotation.x=-Math.PI/2;fl.position.set((fb[0]+fb[1])/2,fz,(fb[2]+fb[3])/2);fl.visible=false;fl.updateMatrixWorld();sc.add(fl);ground0.push(fl); // invisible walkable floor at the interior's lowest point
   const cx=(bb.min.x+bb.max.x)/2,cz=(bb.min.z+bb.max.z)/2,hx=(bb.max.x-bb.min.x)*.27,hz=(bb.max.z-bb.min.z)*.27,L=c.lights,
-   lts=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b],i)=>({p:V(cx+a*hx,fy+5.2,cz+b*hz),c:new T.Color(L[i][3]),i:L[i][4]}));
+   lts=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b],i)=>({p:V(cx+a*hx,fy+5.2,cz+b*hz),c:new T.Color(L[i][0]),i:L[i][1]}));
   lts.push({p:V(bb.min.x+2,fy+3.5,cz),c:new T.Color(c.neon),i:1});
-  if(!c.sealed&&!c.noGlow)for(const dz of[-6,6])lights.push({p:V(f.p.x+f.nx*7+(f.nz?dz:0),fy+3,f.p.z+f.nz*7+(f.nx?dz:0)),c:new T.Color(L[0][3]),i:.3}); // glow from the windows onto the sidewalk (town lights)
-  const oo=c.inOff||[0,0],mkp=(e,x,z,sx,sz,h0,y)=>{const p=mkPortal(e,x,z,sx,sz,h0,c.neon);p.y=y;return p}, // portal = doorway + arrival point
+  if(!c.sealed&&!c.noGlow)for(const dz of[-6,6])lights.push({p:V(f.p.x+f.nx*7+(f.nz?dz:0),fy+3,f.p.z+f.nz*7+(f.nx?dz:0)),c:new T.Color(L[0][0]),i:.3}); // glow from the windows onto the sidewalk (town lights)
+  const oo=c.inOff||[0,0],mkp=(e,x,z,sx,sz,h0,y)=>{const p=mkPortal(e,x,z,sx,sz,h0);p.y=y;return p}, // portal = doorway + arrival point
    pts=c.wPortals?c.wPortals.map(e=>mkp(e,e.at[0],e.at[1],e.sp[0],e.sp[1],Math.atan2(e.hd[0],e.hd[1]),e.y!==undefined?e.y:fy)):[mkp({id:'door',to:'town',ask:'Head back out?'},f.p.x-f.nx*1.9+oo[0],f.p.z-f.nz*1.9+oo[1],f.p.x-f.nx*3.6+oo[0],f.p.z-f.nz*3.6+oo[1],Math.atan2(-f.nx,-f.nz),fy)], // wPortals = explicit list; otherwise one portal just inside the street door (inOff nudges it along the wall)
    spawns={},acts=[],onArrive={};let elev=null;
   if(!c.wPortals)for(const p of pts){const X=v=>Math.min(Math.max(v,bb.min.x+.9),bb.max.x-.9),Z=v=>Math.min(Math.max(v,bb.min.z+.9),bb.max.z-.9);p.x=X(p.x);p.sx=X(p.sx);p.z=Z(p.z);p.sz=Z(p.sz)} // never put an exit outside the walkable box
@@ -707,8 +587,6 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
     for(const d of c.doors3)acts.push({x:(d.box[0]+d.box[1])/2,z:(d.box[2]+d.box[3])/2,y:-.4,box:{x0:d.box[0],x1:d.box[1],z0:d.box[2],z1:d.box[3]},label:'OPEN',run:async()=>{
       const i=d.ax==='x'?0:1,mid=(d.box[i*2]+d.box[i*2+1])/2,far=P[d.ax]>mid?d.a:d.b;busy=1;await fade(1);
       hd=Math.atan2(far[0]-P.x,far[1]-P.z);P.x=far[0];P.z=far[1];spd=0;vy=0;first=true;await fade(0);busy=0}})}
-  else Object.values(swing).forEach(d=>acts.push({x:d.q.x,z:d.q.z,y:d.y,label:'OPEN',run:async()=>{const side=P[d.ax]>d.q[d.ax]?-1:1;busy=1;await fade(1);
-   P.x=d.q.x;P.z=d.q.z;P[d.ax]+=side*1.8;hd=d.ax==='x'?side*Math.PI/2:(side>0?0:Math.PI);spd=0;vy=0;first=true;await fade(0);busy=0}}));
   for(const k in(c.wSpawns||{})){const v=c.wSpawns[k];spawns[k]={sx:v[0],sz:v[1],x:v[0],z:v[1],hd:Math.atan2(v[2],v[3]),y:v[4]!==undefined?v[4]:fy}} // named arrival points: [x,z,facing x,facing z]
   if(c.wElev){const E=c.wElev,get=n=>ms.find(o=>o.name===n),dL=get(E.doorL),dR=get(E.doorR),bx=get(E.box);
    if(dL&&dR&&bx){const bL=new T.Box3().setFromObject(dL),bR=new T.Box3().setFromObject(dR),bU=bL.clone().union(bR),ax=(bU.max.z-bU.min.z)>(bU.max.x-bU.min.x)?'z':'x',mid=(bU.min[ax]+bU.max[ax])/2,
@@ -811,7 +689,7 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
   let running=0;const wired=[],TOWN=window.TOWN_ACTS=[]; // town:1 events live outdoors
   for(const[name,e]of Object.entries(EVENTS)){const o=e.find?e.find():WW.getObjectByName(name);if(!o){console.warn('[events] no object named',name);continue}
    const rid=roomOf(o),R=rid&&RM[rid];if(!R&&!e.town){console.warn('[events]',name,'is not inside a room that exists');continue}
-   WW.updateMatrixWorld(true);const bx=new T.Box3().setFromObject(o),c=bx.getCenter(V(0,0,0));
+   WW.updateMatrixWorld(true);const bx=new T.Box3().setFromObject(o);
    const spots=R?[bx]:[];if(!R)o.traverse(m=>{if(!m.isMesh)return;const a=m.geometry.attributes.position;for(let i=0;i<a.count;i++){const v=V(a.getX(i),a.getY(i),a.getZ(i)).applyMatrix4(m.matrixWorld);
      const hit=spots.find(q=>v.x>q.min.x-3&&v.x<q.max.x+3&&v.z>q.min.z-3&&v.z<q.max.z+3);if(hit)hit.expandByPoint(v);else spots.push(new T.Box3(v.clone(),v.clone()))}});
    for(const bx of spots){const c=bx.getCenter(V(0,0,0));(R?(R.acts=R.acts||[]):TOWN).push({x:c.x,z:c.z,y:e.y!==undefined?e.y:R?R.gy:undefined,box:{x0:bx.min.x,x1:bx.max.x,z0:bx.min.z,z1:bx.max.z},label:e.label,
@@ -880,7 +758,6 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
      pl.updateMatrixWorld(true);clone.matrix.copy(R).multiply(pl.matrixWorld);clone.matrixWorldNeedsUpdate=true;
      const pt=rd.getRenderTarget(),ca=rd.getClearAlpha();rd.getClearColor(cc);rd.setRenderTarget(mrt);rd.setClearColor(0x000000,0);rd.clear();rd.render(rs,cam);rd.setRenderTarget(pt);rd.setClearColor(cc,ca)}};
    console.log('[mirror] reflection ready, plane normal',n.toArray().map(v=>+v.toFixed(2)).join(','))}}
- // fixed room camera: the one that has Aika nearest its centre of view (with a little hysteresis so it doesn't flicker)
  // dev: first-person test cam for interiors (C or the 1ST P button): Aika hidden, smaller collision radius, drag the mouse to look
  let FP=false,pit=0,drag=0;const fpOn=()=>FP&&cur!=='town';
  // dev: 3rd person fade test (G or the FADE button): the camera stays back and whatever hides Aika goes see-through
@@ -896,12 +773,10 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
  const fade=v=>new Promise(r=>{$('fade').style.opacity=v;setTimeout(r,380)});
  // camera follow distance (was 11 in town; rooms use MAPS cd * CAM_ROOM)
  const CAM_TOWN=8.5,CAM_ROOM=.75,CAM_LIFT=1; // CAM_LIFT: extra follow-camera height, everywhere
- let lastDoor=null,busy=0,cur='town',CD=CAM_TOWN,MB={x0:X0+1,x1:X1-1,z0:Z0+1,z1:Z1-1},sup2=0,townBr=4;const TB=MB,tonight={},townL=lights.slice(0,12);setLights(townL);
- // walk-in zones (no door): the skate park
- const zones=[];root.children.forEach(o=>{if(o.name.toLowerCase()==='skatepark'){const b=new T.Box3().setFromObject(o);b.expandByScalar(-2);zones.push({b,say:[`The skate park's closed for the night. Technically.`,`Nobody's ever stopped us from going in, though.`],sup:0})}});
- const inZ=(z,m)=>P.x>z.b.min.x-m&&P.x<z.b.max.x+m&&P.z>z.b.min.z-m&&P.z<z.b.max.z+m;
+ let lastDoor=null,busy=0,cur='town',CD=CAM_TOWN,MB={x0:X0+1,x1:X1-1,z0:Z0+1,z1:Z1-1},townBr=4;const TB=MB,tonight={},townL=lights.slice(0,12);setLights(townL);
+ // ===== skate park clue: said outside the fence, near the hole (HOPS[0] = the street-side ring of HOP_SkateFence). near = how close she notices, rearm = how far before it can repeat
+ const CLUE={near:12,rearm:30,sup:0,say:[`The skate park's closed for the night. Technically.`,`Nobody's ever stopped us from going in, though.`]};
  async function handle(d){lastDoor=d;const c=d.c;
-  if(c.closed){note(c.closed);return}
   if(c.group&&tonight[c.group]&&tonight[c.group]!==d.key){note(c.blocked);return}
   if(await Dlg.choice(c.q,['Go inside','Leave'])===0){if(c.group)tonight[c.group]=d.key;await approach(d.x+d.nx*1.2,d.z+d.nz*1.2);if(c.after)await note(c.after);go(c.map,d,c.arrive)}}
  async function usePortal(p){if(p.ask){if(await Dlg.choice(p.ask,['Yes','Stay'])!==0)return;await approach(p.x,p.z,.9)}go(p.to,lastDoor,p.arrive)}
@@ -914,7 +789,7 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
  function trig(){if(Dlg.open||busy||AP.on||scripted)return;
   if(cur==='town'){
    for(const d of doors){const q=Math.hypot(P.x-d.x,P.z-d.z);if(!ACTIVATE&&q<3.2&&!d.sup){d.sup=1;handle(d);return}if(q>7)d.sup=0}
-   for(const z of zones){if(inZ(z,0)&&!z.sup){z.sup=1;note(z.say);return}if(!inZ(z,8))z.sup=0}}
+   const h=HOPS[0];if(h){const q=Math.hypot(P.x-h.x,P.z-h.z);if(q<CLUE.near&&!CLUE.sup&&(P.x-h.x)*(h.x-h.to[0])+(P.z-h.z)*(h.z-h.to[1])>-20){CLUE.sup=1;note(CLUE.say)}if(q>CLUE.rearm)CLUE.sup=0}}
   else{const r=RM[cur];for(const p of r.portals){const q=Math.hypot(P.x-p.x,P.z-p.z),dy=Math.abs(P.y-(p.y===undefined?GY:p.y));if(q<2.1&&dy<4&&!p.sup&&!(ACTIVATE&&p.ask)){p.sup=1;usePortal(p);return}if(q>3.2||dy>=4)p.sup=0}}}
  setTimeout(async()=>{ // ---- coming back from a shift
   let i,o;try{i=JSON.parse(localStorage.aika_radio_in);o=JSON.parse(localStorage.aika_radio_out)}catch(e){return}
@@ -940,7 +815,7 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
   if(Dlg.open||busy||AP.on||scripted||!ACTIVATE)return null;const a=actFind(),now=performance.now();if(a){a.cur=cur;actLatch=a;actLatchT=now;return a}return actLatch&&actLatch.cur===cur&&now-actLatchT<800?actLatch:null}
  function actFind(){
   if(cur==='town'){let b=null,bd=ACT_R+Math.min(10,Math.abs(spd)*.45);
-   for(const d of doors){const q=Math.hypot(P.x-d.x,P.z-d.z);if(q<bd){bd=q;b={k:'door',o:d,label:d.c.closed?'LOOK':'ENTER'}}}
+   for(const d of doors){const q=Math.hypot(P.x-d.x,P.z-d.z);if(q<bd){bd=q;b={k:'door',o:d,label:'ENTER'}}}
    for(const h of HOPS){const q=Math.hypot(P.x-h.x,P.z-h.z);if(q<bd&&Math.abs(P.y-GY)<3){bd=q;b={k:'hop',o:h,label:'HOP'}}}
    for(const a of(window.TOWN_ACTS||[])){const q=Math.hypot(Math.max(a.box.x0-P.x,0,P.x-a.box.x1),Math.max(a.box.z0-P.z,0,P.z-a.box.z1));if(!b&&q<1.8&&Math.abs(P.y-GY)<3){b={k:'act',o:a,label:a.label}}}return b}
   const r=RM[cur];let b=null,bd=ACT_RP;for(const p of r.portals){if(!p.ask)continue;const q=Math.hypot(P.x-p.x,P.z-p.z),dy=Math.abs(P.y-(p.y===undefined?GY:p.y));if(dy<4&&q<(p.id==='door'?4.5:ACT_RP)&&(!b||q<bd)){bd=q;b={k:'portal',o:p,label:'EXIT'}}}bd=b?Math.min(bd,ACT_RP):ACT_RP;for(const a of(r.acts||[])){if(a.y!==undefined&&Math.abs(P.y-a.y)>3)continue;const q=a.box?Math.hypot(Math.max(a.box.x0-P.x,0,P.x-a.box.x1),Math.max(a.box.z0-P.z,0,P.z-a.box.z1)):Math.hypot(P.x-a.x,P.z-a.z);if(q<bd){bd=q;b={k:'act',o:a,label:a.label}}}return b}
@@ -952,7 +827,7 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
   const sx=P.x,sz=P.z,sy=P.y,[tx,tz]=h.to,L=Math.hypot(tx-h.x,tz-h.z),nx=(tx-h.x)/L,nz=(tz-h.z)/L,fx=h.x+nx*3,fz=h.z+nz*3; // fence sits 3 units past the ring
   rc.set(V(tx,CLIMB.top,tz),dn);rc.far=40;const g=rc.intersectObjects(ground)[0],ly=g?g.point.y:sy;
   const ax=fx-nx*CLIMB.gap,az=fz-nz*CLIMB.gap,bx=fx+nx*CLIMB.gap,bz=fz+nz*CLIMB.gap,T=CLIMB.top;
-  busy=1;skate=false;ghost=true;spd=0;hd=Math.atan2(nx,nz);
+  busy=1;skate=false;ghost=true;spd=0;CLUE.sup=1; /* she found it: no clue on the way out */hd=Math.atan2(nx,nz);
   const q=POSES.climb={AR:[0,0,0],AL:[0,0,0],BR:[0,0,0],BL:[0,0,0],CH:[0,0,0],HD:[0,0,0],dy:0};PS.name='climb';PS.k=PS.tgt=1;
   const C=window.CLIMBPOS={x:sx,y:sy,z:sz},mix=(a,b,u)=>a+(b-a)*u,
    step=(ms,to,fn)=>{const x0=C.x,y0=C.y,z0=C.z,p0={};for(const k in to.pose)p0[k]=q[k][0];const r0=q.CH[2],d0=q.dy;
@@ -996,15 +871,15 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
 
  // ===== autopilot: briefly takes over throttle + heading. One system for: entry/exit steps, walking back to a door after "Yes",
  // and turning Aika around at invisible walls / the on-ramp. apGo(x,z,{r,thr,timeout}) resolves true on arrival, false on timeout.
- const AP={on:false,lean:0,x:0,z:0,r:1,thr:1,t0:0,to:6,res:null};
+ const AP={on:false,x:0,z:0,r:1,thr:1,t0:0,to:6,res:null};
  const apEnd=ok=>{AP.on=false;const r=AP.res;AP.res=null;if(r)r(ok)};
- const apGo=(x,z,o={})=>{if(AP.on)apEnd(false);return new Promise(res=>{Object.assign(AP,{on:true,x,z,r:o.r||1,thr:o.thr||1,to:o.timeout||6,t0:tm,lean:0,res,best:1e9,tb:tm,px:P.x,pz:P.z,ts:tm})})};
+ const apGo=(x,z,o={})=>{if(AP.on)apEnd(false);return new Promise(res=>{Object.assign(AP,{on:true,x,z,r:o.r||1,thr:o.thr||1,to:o.timeout||6,t0:tm,res,best:1e9,tb:tm,px:P.x,pz:P.z,ts:tm})})};
  const apStep=dt=>{const dx=AP.x-P.x,dz=AP.z-P.z,dist=Math.hypot(dx,dz);
   if(dist<AP.r||tm-AP.t0>AP.to){apEnd(dist<AP.r);return null}
   if(tm-AP.t0>1.2&&tm-AP.ts>.7){if(Math.hypot(P.x-AP.px,P.z-AP.pz)<.5){apEnd(false);return null}AP.px=P.x;AP.pz=P.z;AP.ts=tm}
   if(dist<AP.best-.15){AP.best=dist;AP.tb=tm}else if(tm-AP.tb>(skate?2.6:1.3)){apEnd(false);return null} // blocked / no progress: give up
   let e=Math.atan2(dx,dz)-hd;e=Math.atan2(Math.sin(e),Math.cos(e));
-  const rate=skate?2.6:4,turning=Math.abs(e)>1;hd+=cl(e,-rate*dt,rate*dt);AP.lean=cl(e*1.5,-1,1);
+  const rate=skate?2.6:4,turning=Math.abs(e)>1;hd+=cl(e,-rate*dt,rate*dt);
   const vmax=skate?(turning?7:Math.max(4,dist*1.2)):7*AP.thr;if(spd>vmax)spd+=(vmax-spd)*(1-Math.exp(-5*dt));
   return turning?0:(skate?cl(dist/8,.3,1):AP.thr)};
  const pathBlocked=(x,z)=>{const dx=x-P.x,dz=z-P.z,L=Math.hypot(dx,dz);if(L<.5)return false;const ux=dx/L,uz=dz/L;let n=0;
@@ -1023,7 +898,6 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
   let D=skate?16:5,x,z;
   for(let k=0;k<4;k++){x=P.x+nx*D;z=P.z+nz*D;if(cur!=='town'||okAt(x,z))break;D*=.6}
   spd*=.6;apGo(x,z,{r:1.6,timeout:10,thr:.7})}
- // dev: [ and ] (or the SIZE button) shrink/grow Aika + her collision radius to test tight spaces
  Object.assign(window.AIKA,{showBarriers:(on=true)=>{BARR.forEach(o=>{if(o.userData.barVisible)return;o.visible=!!on;const m=o.material;m.color.set(o.userData.warn?0xff33cc:0x8899aa);m.transparent=true;m.opacity=.35;m.depthWrite=false;m.needsUpdate=true});return BARR.map(o=>o.name+(o.userData.warn?' -> '+o.userData.warn:' (plain wall)'))},dbg:()=>({hd,spd}),cam,P,RM,MK,rideUp,elevDoors,AP,apGo,WARN,bounce,toast,note,act,HOPS,PARK,approach,pathBlocked});
  // stairs: a hit on a 'walk' mesh (see MAPS.walk) is not a wall if the top of that face is within STEP of Aika's feet
  const STEP=1.7,_sv=new T.Vector3(),stepTop=h=>{const g=h.object.geometry.attributes.position,f=h.face;let y=-1e9;for(const i of[f.a,f.b,f.c]){_sv.fromBufferAttribute(g,i).applyMatrix4(h.object.matrixWorld);if(_sv.y>y)y=_sv.y}return y},
@@ -1188,8 +1062,8 @@ gl_FragColor=vec4(col,1.);}`})));
   rc.set(V(P.x,P.y+3,P.z),dn);rc.far=60;const gh=rc.intersectObjects(ground)[0];
   if(gh){const ty=gh.point.y;if(P.y>ty+.05){vy-=40*dt;P.y=Math.max(ty,P.y+vy*dt)}else if(gh.object.userData.stepUp&&ty-P.y>.05){P.y=Math.min(ty,P.y+10*dt);vy=0}else{P.y=ty;vy=0}}
   else{vy-=40*dt;P.y+=vy*dt;if(P.y<spawn.y-80){P.copy(spawn);vy=0}}
-  if(window.CLIMBPOS){P.copy(window.CLIMBPOS);vy=0;spd=window.CLIMBPOS.v||0;if(window.CLIMBPOS.hd!==undefined)hd=window.CLIMBPOS.hd}
-  pose(dt,spd,AP.on?AP.lean:s);trig();updAct();doorAnim();elevTick(dt);gateTick(dt);trainTick(dt);critterTick(tm);
+  if(window.CLIMBPOS){P.copy(window.CLIMBPOS);vy=0;spd=0}
+  pose(dt,spd);trig();updAct();doorAnim();elevTick(dt);gateTick(dt);trainTick(dt);critterTick(tm);
   pl.position.copy(P);pl.rotation.set(0,hd,skate?-s*.15*Math.min(1,Math.abs(spd)/10):0);
   const tp=V(P.x-fx*CD,P.y+CD*.5+CAM_LIFT,P.z-fz*CD);if(cam.position.equals(camShown))cam.position.copy(camF); /* undo last frame's pull-in, unless an event camera moved it */
   if(first){boom=null;hold=0;cam.position.lerpVectors(V(P.x,P.y+2.6,P.z),tp,.6);first=false}else cam.position.lerp(tp,1-Math.exp(-6*dt));
@@ -1213,7 +1087,6 @@ gl_FragColor=vec4(col,1.);}`})));
    for(const u of fading){u.value=cl(u.value+(hit.has(u)?dt:-dt)*5,0,1);if(!u.value)fading.delete(u)}}
   {const fp=fpOn(),near=fp?.1:.5;pl.visible=!fp;if(cam.near!==near){cam.near=near;cam.updateProjectionMatrix()}
    if(fp){const ey=P.y+2.7*fix.scale.x/FSH,c=Math.cos(pit);cam.position.set(P.x,ey,P.z);cam.lookAt(P.x+Math.sin(hd)*c,ey+Math.sin(pit),P.z+Math.cos(hd)*c);cam.fov=70;cam.updateProjectionMatrix()}}
-  if(pi>=0&&pi<12&&cur==='town')U.uL.value[pi].w=.8+.5*Math.sin(tm*3);
   for(let i=0;i<500;i++){ro[i*3+1]-=45*dt;if(ro[i*3+1]<-3)ro[i*3+1]=25;rn[i*3]=P.x+ro[i*3];rn[i*3+1]=P.y+ro[i*3+1];rn[i*3+2]=P.z+ro[i*3+2]}
   rg.attributes.position.needsUpdate=true;
   const m=Math.floor(tm)%360;$('clk').textContent=String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
