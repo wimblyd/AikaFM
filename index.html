@@ -923,6 +923,7 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
   lastDoor=doors[b.door]||doors[0];await go(b.room,lastDoor);P.set(...b.p);hd=b.hd},300);
  window.AIKA={where:()=>({room:cur,door:doors.indexOf(lastDoor)}),Dlg,go,doors,DOORS,MAPS,tonight,room,newNight(){for(const k in tonight)delete tonight[k]}};
  let shake=0;
+ const camF=new T.Vector3(),camShown=new T.Vector3();let boom=null,hold=0; /* camF = follow spot before pull-in; boom = smoothed camera distance */
  let hd=0,spd=0,vy=0,tm=0,first=true,last=performance.now();
  // wall(): nearest wall in a direction (3 rays x 2 heights). Returns perpendicular distance + horizontal surface normal facing us
  let R=1.2;
@@ -1190,13 +1191,19 @@ gl_FragColor=vec4(col,1.);}`})));
   if(window.CLIMBPOS){P.copy(window.CLIMBPOS);vy=0;spd=window.CLIMBPOS.v||0;if(window.CLIMBPOS.hd!==undefined)hd=window.CLIMBPOS.hd}
   pose(dt,spd,AP.on?AP.lean:s);trig();updAct();doorAnim();elevTick(dt);gateTick(dt);trainTick(dt);critterTick(tm);
   pl.position.copy(P);pl.rotation.set(0,hd,skate?-s*.15*Math.min(1,Math.abs(spd)/10):0);
-  const tp=V(P.x-fx*CD,P.y+CD*.5+CAM_LIFT,P.z-fz*CD);if(first){cam.position.lerpVectors(V(P.x,P.y+2.6,P.z),tp,.6);first=false}else cam.position.lerp(tp,1-Math.exp(-6*dt));
+  const tp=V(P.x-fx*CD,P.y+CD*.5+CAM_LIFT,P.z-fz*CD);if(cam.position.equals(camShown))cam.position.copy(camF); /* undo last frame's pull-in, unless an event camera moved it */
+  if(first){boom=null;hold=0;cam.position.lerpVectors(V(P.x,P.y+2.6,P.z),tp,.6);first=false}else cam.position.lerp(tp,1-Math.exp(-6*dt));
   if(cur!=='town'){const r=RM[cur];cam.position.x=cl(cam.position.x,r.b.x0-1,r.b.x1+1);cam.position.z=cl(cam.position.z,r.b.z0-1,r.b.z1+1);cam.position.y=Math.min(cam.position.y,r.ceil||GY+7)}else{cam.position.x=cl(cam.position.x,X0-1.5,X1+1.5);cam.position.z=cl(cam.position.z,Z0-1.5,Z1+1.5)}
+  camF.copy(cam.position);
   {const hp=V(P.x,P.y+2.6+CAM_LIFT,P.z),dv=cam.position.clone().sub(hp),dl=dv.length();
    if(dl>.01){dv.divideScalar(dl);rc.set(hp,dv);rc.far=dl;const hc=rc.intersectObjects(coll).find(h=>!h.object.userData.noCam);
-    if(hc){const nd=Math.max(1.2,hc.distance-.7);cam.position.copy(hp).addScaledVector(dv,nd);cam.position.y+=Math.max(0,CD-nd)*.25}}
+    const want=hc?Math.max(1.2,hc.distance-.7):dl;if(boom===null)boom=want;
+    if(hc&&want<boom+.1)hold=.35;else hold-=dt;
+    if(want<boom||hold<=0)boom+=(want-boom)*(1-Math.exp(-(want<boom?15:2.5)*dt)); // in fast, out slow, after a short wait
+    const nd=Math.min(boom,dl);cam.position.copy(hp).addScaledVector(dv,nd);cam.position.y+=(dl-nd)*.25}
    cam.position.y=Math.max(cam.position.y,P.y+1.6);
    {const sk=Math.max(shake,rumble);if(sk>.01){cam.position.x+=(Math.random()-.5)*sk;cam.position.y+=(Math.random()-.5)*sk*.6;shake*=Math.exp(-8*dt)}}
+   camShown.copy(cam.position);
    const tf=65+Math.min(1,Math.max(0,Math.abs(spd)-8)/14)*12;cam.fov+=(tf-cam.fov)*(1-Math.exp(-5*dt));cam.updateProjectionMatrix()}
   cam.lookAt(P.x+fx*3,P.y+2.5,P.z+fz*3);
   {const hit=new Set();
