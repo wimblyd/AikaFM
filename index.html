@@ -1194,7 +1194,7 @@ gl_FragColor=vec4(col,1.);}`})));
   if(cur!=='town'){const r=RM[cur];cam.position.x=cl(cam.position.x,r.b.x0-1,r.b.x1+1);cam.position.z=cl(cam.position.z,r.b.z0-1,r.b.z1+1);cam.position.y=Math.min(cam.position.y,r.ceil||GY+7)}else{cam.position.x=cl(cam.position.x,X0-1.5,X1+1.5);cam.position.z=cl(cam.position.z,Z0-1.5,Z1+1.5)}
   {const hp=V(P.x,P.y+2.6+CAM_LIFT,P.z),dv=cam.position.clone().sub(hp),dl=dv.length();
    if(dl>.01){dv.divideScalar(dl);rc.set(hp,dv);rc.far=dl;const hc=rc.intersectObjects(coll).find(h=>!h.object.userData.noCam);
-    if(hc&&!fadeOn()){const nd=Math.max(1.2,hc.distance-.7);cam.position.copy(hp).addScaledVector(dv,nd);cam.position.y+=Math.max(0,CD-nd)*.25}}
+    if(hc){const nd=Math.max(1.2,hc.distance-.7);cam.position.copy(hp).addScaledVector(dv,nd);cam.position.y+=Math.max(0,CD-nd)*.25}}
    cam.position.y=Math.max(cam.position.y,P.y+1.6);
    {const sk=Math.max(shake,rumble);if(sk>.01){cam.position.x+=(Math.random()-.5)*sk;cam.position.y+=(Math.random()-.5)*sk*.6;shake*=Math.exp(-8*dt)}}
    const tf=65+Math.min(1,Math.max(0,Math.abs(spd)-8)/14)*12;cam.fov+=(tf-cam.fov)*(1-Math.exp(-5*dt));cam.updateProjectionMatrix()}
