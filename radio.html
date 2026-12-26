@@ -86,7 +86,6 @@ const meshes=o=>{const a=[];o.traverse(m=>{if(m.isMesh)a.push(m)});return a};
 new T.GLTFLoader().load('assets/radio.glb',f=>{sc.add(f.scene);f.scene.traverse(o=>{O[o.name]=o;if(!o.isMesh)return;const m=o.material,n=new T.MeshLambertMaterial({color:m.color,side:T.DoubleSide});if(m.name==='Window'){n.transparent=true;n.opacity=.2}o.material=n});
  if(O.Chair)O.Chair.visible=false;
  meshes(O.SCREEN_Main).forEach(m=>m.material=new T.MeshBasicMaterial({map:tex,side:T.DoubleSide}));
- if(O.DECO_ScreenBezel)O.DECO_ScreenBezel.position.x-=.004;
  for(const[k,n]of[['L1','LOOK_Mixer'],['L-1','LOOK_Tables'],['L2','LOOK_Carts']])if(O[n])VIEW[k]=[EYE,O[n].getWorldPosition(V(0,0,0))];
  if(O.OnAirSign){const b=new T.Box3().setFromObject(O.OnAirSign),p=new T.Mesh(new T.PlaneGeometry(b.max.z-b.min.z,b.max.y-b.min.y),new T.MeshBasicMaterial({map:oTex}));
   b.getCenter(p.position);p.position.x=b.max.x+.003;p.rotation.y=Math.PI/2;sc.add(p)}
