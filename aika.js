@@ -1,7 +1,7 @@
 // aika.js : Aika's lights, rig and poses. Needs world.js. pose(dt,speed,skating) once per frame.
 function makeAika(AK,sc){
 const V=(x,y,z)=>new T.Vector3(x,y,z);
- const pl=new T.Group(),fix=new T.Group();fix.rotation.y=Math.PI;fix.add(AK);pl.add(fix);sc.add(pl);
+ const pl=new T.Group(),fix=new T.Group();fix.rotation.y=Math.PI;fix.add(AK);pl.add(fix);sc.add(pl);pl.userData.aika=1; // paint mode aims past her
  AK.traverse(o=>{if(o.isMesh){const c=(o.material.color||new T.Color(.7,.6,.8)).clone().convertLinearToSRGB();o.material=new T.MeshPhongMaterial({color:c,flatShading:true,shininess:0,side:T.DoubleSide})}});
  // ---- rig: put each body part on a pivot so it can be posed and animated
  const FSH=3.1/21.6;fix.scale.setScalar(FSH);sc.add(new T.HemisphereLight(0xc8d0ff,0x6a5a80,1.0));{const dl=new T.DirectionalLight(0xffffff,.5);dl.position.set(30,60,40);sc.add(dl)}
