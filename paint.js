@@ -1,0 +1,77 @@
+// ===== PAINT MODE ===== P = on/off · click = stick · right-click = peel · [ ] = pick · - = = size
+// T = cycle tile · U = old window grid · X = export decals.json · 0 = drop local draft
+(()=>{
+const KEY='aikafm.paint',SHEET='assets/props.png'; // 512x512, 4x4 cells, same order as ITEMS
+const ITEMS=[['window lit',3,3.5,'#e8b366'],['window dark',3,3.5,'#141c30'],['window boarded',3,3.5,'#5a4030'],['door',2.6,5,'#3a2a24'],
+ ['shutter',6,5,'#555a62'],['poster',2,2.6,'#b8a888'],['tag one',4,2.6,'#e040a0'],['tag two',4,2.6,'#40c0d0']];
+let data={decals:[],tiles:{},noWin:false},on=false,cur=0,size=1,mouse=null,ready=false;
+const ray=new T.Raycaster(),say=s=>{const t=$('toast');t.textContent=s;t.classList.add('on');clearTimeout(say.t);say.t=setTimeout(()=>t.classList.remove('on'),2200)};
+
+// placeholder sheet, swapped for SHEET as soon as that file exists
+const cv=document.createElement('canvas');cv.width=cv.height=512;const g=cv.getContext('2d');
+ITEMS.forEach(([name,,,col],i)=>{const x=i%4*128,y=(i>>2)*128;g.fillStyle=col;
+ if(i<6){g.fillRect(x,y,128,128);g.strokeStyle='#0a0a10';g.lineWidth=10;g.strokeRect(x+5,y+5,118,118);
+  if(i<3){g.fillStyle='#0a0a10';g.fillRect(x+60,y,8,128);g.fillRect(x,y+60,128,8)}if(i===4)for(let j=12;j<128;j+=14){g.fillStyle='#2a2e36';g.fillRect(x,y+j,128,4)}}
+ else{g.font='bold 52px monospace';g.fillText(name.split(' ')[1].toUpperCase(),x+10,y+80)}});
+const pix=t=>{t.magFilter=t.minFilter=T.NearestFilter;t.generateMipmaps=false;return t},tex={value:pix(new T.CanvasTexture(cv))};
+new T.TextureLoader().load(SHEET,t=>tex.value=pix(t),undefined,()=>{});
+
+// lit like the outdoor walls (same light map and LIGHT_ values)
+const mat=new T.ShaderMaterial({uniforms:{...U,uS:tex},side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4,
+ vertexShader:'varying vec3 vW;varying vec2 vUv;void main(){vUv=uv;vW=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}',
+ fragmentShader:FS.match(/#define LIGHT_\w+ [\d.]+/g).join('\n')+`
+uniform sampler2D uS,uLMap;uniform vec4 uLMr;uniform vec3 uTint,uFog;uniform float uBr,uLamp;varying vec3 vW;varying vec2 vUv;
+void main(){vec4 c=texture2D(uS,vUv);if(c.a<.5)discard;
+vec3 l=vec3(.32,.39,.69)*uBr*uTint*LIGHT_AMB+texture2D(uLMap,(vW.xz-uLMr.xy)*uLMr.zw).rgb*LIGHT_LAMP*uLamp*(1.-.85*smoothstep(3.,16.,vW.y));
+float d=length(vW-cameraPosition);gl_FragColor=vec4(mix(c.rgb*l,uFog,1.-exp(-d*d*.00006)),1.);}`});
+
+// every decal lives in ONE mesh: one draw call
+const quad=d=>{const n=new T.Vector3(...d.n),up=Math.abs(n.y)>.9?new T.Vector3(0,0,-1):new T.Vector3(0,1,0),r=up.clone().cross(n).normalize(),v=n.clone().cross(r),
+ it=ITEMS[d.i],w=it[1]*d.s/2,h=it[2]*d.s/2,o=new T.Vector3(...d.p).addScaledVector(n,.04),
+ P=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>o.clone().addScaledVector(r,a*w).addScaledVector(v,b*h)),
+ x=d.i%4/4,y=1-((d.i>>2)+1)/4,UV=[[x,y],[x+.25,y],[x+.25,y+.25],[x,y+.25]];
+ return[0,1,2,0,2,3].map(k=>[P[k],UV[k]])};
+const fill=(geo,list)=>{const v=list.flatMap(quad);geo.setAttribute('position',new T.Float32BufferAttribute(v.flatMap(q=>q[0].toArray()),3));
+ geo.setAttribute('uv',new T.Float32BufferAttribute(v.flatMap(q=>q[1]),2))};
+const mesh=new T.Mesh(new T.BufferGeometry(),mat),ghost=new T.Mesh(new T.BufferGeometry(),mat);
+mesh.frustumCulled=ghost.frustumCulled=false;ghost.visible=false;sc.add(mesh,ghost);
+
+const meshes=()=>{const a=[];sc.traverseVisible(o=>{if(!o.isMesh||o===ghost)return;for(let p=o;p;p=p.parent)if(p===pl)return;a.push(o)});return a};
+const aim=()=>{if(!mouse)return;ray.setFromCamera(mouse,cam);const h=ray.intersectObjects(meshes(),false).find(h=>h.face);if(!h)return;
+ const n=h.object===mesh?null:h.face.normal.clone().transformDirection(h.object.matrixWorld);if(n&&n.dot(ray.ray.direction)>0)n.negate();return{h,n}};
+const draft=()=>{const a=aim();if(!a||!a.n)return;const snap=x=>Math.round(x*4)/4,p=a.h.point,n=a.n;
+ // snap along the wall only, so rows of windows line up
+ return{i:cur,s:size,n:n.toArray(),p:[Math.abs(n.x)>.9?p.x:snap(p.x),Math.abs(n.y)>.9?p.y:snap(p.y),Math.abs(n.z)>.9?p.z:snap(p.z)]}};
+const preview=()=>{const d=on&&draft();ghost.visible=!!d;if(d)fill(ghost.geometry,[d])};
+
+const apply=()=>{fill(mesh.geometry,data.decals);mesh.geometry.computeBoundingSphere();mesh.visible=data.decals.length>0;
+ sc.traverse(o=>{const u=o.isMesh&&o.material&&o.material.uniforms;if(!u||!u.uWin)return;
+  if(o.userData.win===undefined)o.userData.win=u.uWin.value;u.uWin.value=data.noWin?0:o.userData.win;
+  const t=data.tiles[o.userData.mn];if(t){if(t.t!==undefined)u.uTile.value=t.t;if(t.top!==undefined)u.uTop.value=t.top}})};
+const save=()=>{apply();try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){say('draft not saved, export with X')}};
+
+const wait=setInterval(async()=>{let built=false;sc.traverse(o=>{if(o.userData.mn)built=true});if(!built)return;clearInterval(wait);
+ let s=null;try{s=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+ if(!s)try{const r=await fetch('assets/decals.json');if(r.ok)s=await r.json()}catch(e){}
+ if(s)data={...data,...s};apply();ready=true},500);
+
+addEventListener('keydown',e=>{if(!ready||Dlg.open)return;const k=e.code;
+ if(k==='KeyP'){on=!on;say(on?'paint mode: '+ITEMS[cur][0]:'paint mode off');preview();return}
+ if(!on)return;
+ if(k==='BracketLeft'||k==='BracketRight'){cur=(cur+(k==='BracketLeft'?ITEMS.length-1:1))%ITEMS.length;say(ITEMS[cur][0])}
+ else if(k==='Minus'||k==='Equal'){size=Math.max(.25,size+(k==='Minus'?-.25:.25));say('size '+size)}
+ else if(k==='KeyT'){const a=aim(),o=a&&a.h.object,u=o&&o.material.uniforms;if(!u||!u.uTile||!o.userData.mn)return say('no tile on that');
+  const f=Math.abs(a.n.y)>.7?'top':'t',un=f==='top'?u.uTop:u.uTile,v=(Math.round(un.value)+1)%8;
+  (data.tiles[o.userData.mn]=data.tiles[o.userData.mn]||{})[f]=v;save();say(o.userData.mn+' → tile '+v)}
+ else if(k==='KeyU'){data.noWin=!data.noWin;save();say('old windows '+(data.noWin?'off':'on'))}
+ else if(k==='KeyX'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download='decals.json';a.click();say('exported → put it in assets/')}
+ else if(k==='Digit0'){try{localStorage.removeItem(KEY)}catch(e){}location.reload()}
+ else return;
+ e.stopImmediatePropagation();preview()},true);
+addEventListener('pointermove',e=>{mouse={x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2};if(on)preview()},true);
+addEventListener('pointerdown',e=>{if(!on||e.target!==rd.domElement)return;e.stopImmediatePropagation();
+ mouse={x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2};
+ if(e.button===2){ray.setFromCamera(mouse,cam);const h=ray.intersectObject(mesh)[0];if(h){data.decals.splice(Math.floor(h.faceIndex/2),1);save()}}
+ else{const d=draft();if(d){data.decals.push(d);save()}}},true);
+addEventListener('contextmenu',e=>{if(on)e.preventDefault()});
+})();
