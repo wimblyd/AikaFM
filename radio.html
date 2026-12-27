@@ -5,14 +5,18 @@
 <div id="d">Loading the booth…</div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="world.js"></script>
 <script>
-const T=THREE,$=i=>document.getElementById(i),V=(x,y,z)=>new T.Vector3(x,y,z);
+const $=i=>document.getElementById(i),V=(x,y,z)=>new T.Vector3(x,y,z);
 // handoff: the main game writes aika_radio_in, we write aika_radio_out (opens fine on its own as Night 1)
 let IN={day:1,flags:{}};try{Object.assign(IN,JSON.parse(localStorage.aika_radio_in))}catch(e){}
 const rd=new T.WebGLRenderer(),sc=new T.Scene(),cam=new T.PerspectiveCamera(62,1,.05,50);document.body.prepend(rd.domElement);
 const rs=()=>{const h=360,w=Math.round(h*innerWidth/innerHeight);rd.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()};addEventListener('resize',rs);rs();
 sc.add(new T.HemisphereLight(0xffd9c0,0x30284a,.9));const pl=new T.PointLight(0xffc080,.6,8);pl.position.set(-.8,2.2,1.8);sc.add(pl);
 const EYE=V(-1.4,1.4,1.88),VIEW={desk:[EYE,V(-2.19,.92,1.85)],board:[V(-1.72,1.42,1.86),V(-2.08,.86,1.78)],screen:[V(-1.7,1.14,1.88),V(-2.19,.98,1.88)],tune:[V(-1.66,1.38,1.84),V(-2.12,.9,1.78)]},O={},look=V(0,0,0);
+const FLAT=location.search.includes('flat');
+makeAtlas();U.uBr.value=3.2;U.uExp.value=.2;U.uSh.value=1;
+[[-.8,2.3,1.8,0xffc080,1.6],[-2.4,2.3,.6,0xff2030,1.2],[-.4,2.3,3,0x6080ff,1],[-2.4,2.3,3,0xffd0a0,.9]].forEach(([x,y,z,c,i],n)=>{U.uL.value[n].set(x*WORLD_SCALE,y*WORLD_SCALE,z*WORLD_SCALE,i);const q=new T.Color(c);U.uC.value[n].set(q.r,q.g,q.b)});
 let view='desk',turn=0,mode='talk',onAir=false,mic=1,dip=0,t0=0,seq=[],at=0,lit=[],score={mic:0,intro:0,memory:0},si=0,li=0;
 const cv=document.createElement('canvas');cv.width=256;cv.height=64;const g=cv.getContext('2d'),tex=new T.CanvasTexture(cv);tex.flipY=false;tex.magFilter=T.NearestFilter;
 const sting=new Audio('assets/audio/hlo-sting.mp3');
@@ -83,7 +87,10 @@ document.fonts.load('72px "Bitcount Single"').then(()=>drawn='').catch(()=>{});
 function onAirSign(){const k=String(onAir);if(k===drawn)return;drawn=k;ox.fillStyle=onAir?'#c8141c':'#2a0c10';ox.fillRect(0,0,288,128);
  ox.strokeStyle=ox.fillStyle=onAir?'#fff4e0':'#6a3438';ox.lineWidth=6;ox.strokeRect(8,8,272,112);ox.font='72px "Bitcount Single",monospace';ox.textAlign='center';ox.textBaseline='middle';ox.fillText('ON AIR',144,66,250);oTex.needsUpdate=true}
 const meshes=o=>{const a=[];o.traverse(m=>{if(m.isMesh)a.push(m)});return a};
-new T.GLTFLoader().load('assets/radio.glb',f=>{sc.add(f.scene);f.scene.traverse(o=>{O[o.name]=o;if(!o.isMesh)return;const m=o.material,n=new T.MeshLambertMaterial({color:m.color,side:T.DoubleSide});if(m.name==='Window'){n.transparent=true;n.opacity=.2}o.material=n});
+new T.GLTFLoader().load('assets/radio.glb',f=>{sc.add(f.scene);f.scene.traverse(o=>{O[o.name]=o;if(!o.isMesh)return;const m=o.material,n=new T.MeshLambertMaterial({color:m.color,side:T.DoubleSide});if(m.name==='Window'){n.transparent=true;n.opacity=.2}o.material=n;
+  if(FLAT||m.name==='Window'||/^BOARD_/.test(o.name))return;
+  const k=(m.name||'metal').toLowerCase().replace('mixer.001','mixer'),v=STATION_COLS[k]||STATION_DEF,s=mat(v.slice(0,3),0,0,0,0,0,v[3],v[3]);
+  s.defines={UNIT:WORLD_SCALE.toFixed(6)};o.material=s});
  if(O.Chair)O.Chair.visible=false;
  meshes(O.SCREEN_Main).forEach(m=>m.material=new T.MeshBasicMaterial({map:tex,side:T.DoubleSide}));
  for(const[k,n]of[['L1','LOOK_Mixer'],['L-1','LOOK_Tables'],['L2','LOOK_Carts']])if(O[n])VIEW[k]=[EYE,O[n].getWorldPosition(V(0,0,0))];
