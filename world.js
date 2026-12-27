@@ -9,10 +9,12 @@ varying vec3 vW;varying vec4 vCw;attribute vec4 aCw;uniform vec2 uRes,uWave;unif
 void main(){vec3 q=position;if(uWave.y>0.){float k=clamp((q.x-uWave.x)/uWave.y,0.,1.);q.z+=(sin(k*7.-uTime*6.)*.2+sin(k*13.-uTime*9.7)*.06)*k;q.y+=(sin(k*5.-uTime*4.)*.05-.1*k)*k;}vec4 w=modelMatrix*vec4(q,1.);vW=w.xyz*UNIT;vCw=aCw;vec4 p=projectionMatrix*viewMatrix*w;
 if(uSnap>.5)p.xy=floor(p.xy/p.w*uRes+.5)/uRes*p.w;gl_Position=p;}`;
 const FS=`
+#define LIGHT_AMB .6
+#define LIGHT_LAMP 4.2
 #ifndef UNIT
 #define UNIT 1.
 #endif
-uniform vec3 uCol,uFog;uniform sampler2D uTex;uniform float uExp,uSh;uniform float uWin,uEmit,uTime,uRoad,uAmb,uTile,uBr,uDbg,uTop,uTS;uniform vec4 uL[12];uniform vec3 uC[12];uniform float uCw,uFade;uniform vec4 uFN;uniform vec3 uOff;uniform vec3 uFA,uFB;uniform vec2 uFR;varying vec3 vW;varying vec4 vCw;
+uniform vec3 uCol,uFog;uniform sampler2D uTex;uniform float uExp,uSh;uniform float uWin,uEmit,uTime,uRoad,uAmb,uTile,uBr,uDbg,uTop,uTS;uniform vec4 uL[12];uniform vec3 uC[12];uniform float uCw,uFade;uniform vec4 uFN;uniform float uLM;uniform sampler2D uLMap;uniform vec4 uLMr;uniform vec3 uOff;uniform vec3 uFA,uFB;uniform vec2 uFR;varying vec3 vW;varying vec4 vCw;
 vec3 T(float t,vec2 f){f=fract(f);vec3 tc=texture2D(uTex,(vec2(mod(t,4.),1.-floor(t/4.))+f*.97+.015)/vec2(4.,2.)).rgb;if(uSh>.5)tc=mix(tc,vec3(.66),.85*smoothstep(7.,17.,length(vW-(cameraPosition*UNIT))));return tc;}
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 void main(){if(uFade>0.){/* hole-fade: only fragments inside a tube around the camera->Aika line (and in front of her) dither away; radius uFR = (at Aika, at camera) */
@@ -58,6 +60,8 @@ float nb=floor(sl/1.9)*2.+1.;
 float bi=min(floor(sa/(sl/nb)),nb-1.);
 c=(mod(bi,2.)<.5?uCol:vec3(.07,.07,.09))*(.85+.25*h(floor(vW.xz*2.2)));}
 vec3 l=(vec3(.15,.18,.3)+vec3(.1,.13,.26)*(n.y*.5+.5)+vec3(.12,.14,.24)*max(dot(n,normalize(vec3(.3,.8,.4))),0.))*uBr+vec3(uAmb);
+if(uLM>.5){/* outdoors: night ambient + baked lamp/neon map, sampled a little out along the normal so walls catch the lamp in front */
+vec3 lm=texture2D(uLMap,(vW.xz+n.xz*2.-uLMr.xy)*uLMr.zw).rgb;l=l*LIGHT_AMB+lm*LIGHT_LAMP*(1.-.85*smoothstep(3.,16.,vW.y));}
 for(int i=0;i<12;i++){vec3 d=uL[i].xyz-vW;l+=uC[i]*uL[i].w/(1.+dot(d,d)*.004);}
 if(uWin>0.&&sd>.7){vec2 g=vec2(u/2.4,vW.y/2.8),f=fract(g),id=floor(g)+uWin*7.;
 float w=step(.2,f.x)*step(f.x,.8)*step(.2,f.y)*step(f.y,.8);float on=step(.8,h(id));
@@ -69,10 +73,19 @@ if(uSh>.5&&uDbg<.5){vec3 k=vec3(.6);col=mix(col,k+(1.-k)*(1.-exp(-max(col-k,0.)/
 vec2 q=mod(gl_FragCoord.xy,2.);float t=(mod(q.x*2.+q.y*3.,4.)+.5)/4.-.5;
 col=floor(col*31.+.5+t)/31.;gl_FragColor=vec4(col,1.);}`;
 const FOG=new T.Color(.03,.04,.09);
-const U={uFA:{value:new T.Vector3()},uFB:{value:new T.Vector3()},uFR:{value:new T.Vector2(1.2,2.8)},uExp:{value:1},uSh:{value:0},uBr:{value:3.2},uDbg:{value:0},uTime:{value:0},uRes:{value:new T.Vector2()},uFog:{value:FOG},
+const U={uFA:{value:new T.Vector3()},uFB:{value:new T.Vector3()},uFR:{value:new T.Vector2(1.2,2.8)},uExp:{value:1},uSh:{value:0},uBr:{value:3.2},uDbg:{value:0},uTime:{value:0},uRes:{value:new T.Vector2()},uFog:{value:FOG},uLM:{value:0},uLMap:{value:null},uLMr:{value:new T.Vector4()},
  uL:{value:Array.from({length:12},()=>new T.Vector4())},uC:{value:Array.from({length:12},()=>new T.Vector3())}};
 const mat=(c,w=0,e=0,r=0,a=0,sn=0,t=0,tp=1,ts=1)=>new T.ShaderMaterial({uniforms:{...U,uWave:{value:new T.Vector2()},uCw:{value:0},uFade:{value:0},uFN:{value:new T.Vector4()},uOff:{value:new T.Vector3()},uCol:{value:new T.Color(...c)},uWin:{value:w},uEmit:{value:e},uRoad:{value:r},uAmb:{value:a},uSnap:{value:SNAP?sn:0},uTile:{value:t},uTop:{value:tp},uTS:{value:ts}},vertexShader:VS,fragmentShader:FS,side:T.DoubleSide,extensions:{derivatives:true}});
 const STATION_COLS={boardcream:[.88,.85,.78,6],boarddark:[.17,.17,.19,6],micred:[.79,.1,.07,6],pad1:[.76,.2,.12,6],pad2:[.85,.48,.12,6],pad3:[.82,.72,.12,6],pad4:[.2,.62,.32,6],pad5:[.17,.43,.76,6],pad6:[.5,.23,.67,6],screenmain:[.06,.22,.18,6],'@soundproof':[.14,.14,.17,6],'@wall':[.35,.28,.22,0],door:[.4,.3,.22,0],onair:[.9,.1,.15,6],desk:[.45,.3,.2,0],mixer:[.2,.2,.24,6],turntable:[.18,.18,.2,6],clock:[.9,.9,.8,6],lawnchair:[.3,.6,.4,3],chair:[.35,.2,.2,6],crate:[.2,.2,.25,3],records:[.15,.15,.18,6],cassette:[.8,.6,.2,6],casette:[.8,.6,.2,6],headphones:[.2,.2,.25,6],phone:[.7,.7,.65,6],mic:[.5,.5,.55,3],filecabinet:[.4,.45,.4,3],shelves:[.4,.28,.2,0],partition:[.4,.4,.45,3],trash:[.3,.3,.3,3],box:[.55,.42,.28,6],biggulp:[.9,.3,.5,6],soda:[.8,.2,.2,6],backpack:[.3,.5,.7,6],foldingtable:[.5,.4,.3,0],carts:[.4,.4,.45,3],wire:[.1,.1,.1,6],albumcover:[.8,.3,.5,6],bark:[.35,.25,.18,0],beige:[.62,.56,.48,1],blackcloth:[.12,.12,.14,6],blackleather:[.1,.1,.12,6],black:[.12,.12,.14,6],cardboard:[.6,.45,.3,6],cassettetape:[.8,.6,.2,6],clockfaces:[.9,.9,.8,6],clockpost:[.5,.5,.55,3],goldmetal:[.85,.7,.25,3],interiordoors:[.45,.38,.32,0],jazzcup:[.3,.6,.7,6],leaves:[.2,.5,.25,6],linolium:[.5,.48,.45,2],mattemetal:[.5,.52,.56,3],metal:[.75,.78,.8,3],milkcrate:[.2,.2,.25,3],planterpot:[.5,.3,.2,0],purple:[.45,.2,.55,6],sodacan:[.8,.2,.2,6],tamface:[.9,.75,.65,6],tamskin:[.9,.75,.65,6],teal:[.15,.5,.5,0],tunerandneedle:[.7,.7,.65,3],videoshelves:[.4,.3,.22,0],walls:[.5,.42,.35,1],whitehair:[.9,.9,.85,6],wood:[.45,.3,.18,0],circle003:[.55,.5,.45,3]},STATION_DEF=[.5,.45,.4,6];
+// Outdoor light map: every lamp is a soft coloured circle seen from above. add() any time; at() reads the light at a spot.
+function makeLightMap(x0,z0,x1,z1){
+ const S=1024,c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,S,S);
+ const tx=new T.CanvasTexture(c);tx.flipY=false;tx.generateMipmaps=false;tx.minFilter=tx.magFilter=T.LinearFilter;
+ U.uLMap.value=tx;U.uLMr.value.set(x0,z0,1/(x1-x0),1/(z1-z0));U.uLM.value=1;let px=null;
+ return{add(x,z,r,rgb,a){const sx=S/(x1-x0),sz=S/(z1-z0);g.save();g.globalCompositeOperation='lighter';g.translate((x-x0)*sx,(z-z0)*sz);g.scale(sx,sz);
+   const q=g.createRadialGradient(0,0,0,0,0,r);[[0,1],[.35,.6],[.7,.16],[1,0]].forEach(([s,k])=>q.addColorStop(s,'rgba('+rgb+','+a*k+')'));g.fillStyle=q;g.fillRect(-r,-r,r*2,r*2);g.restore();tx.needsUpdate=true;px=null},
+  at(x,z){px=px||g.getImageData(0,0,S,S).data;const i=(cl((z-z0)/(z1-z0)*S|0,0,S-1)*S+cl((x-x0)/(x1-x0)*S|0,0,S-1))*4;return[(px[i]||0)/255,(px[i+1]||0)/255,(px[i+2]||0)/255]}};
+}
 const cl=(v,a,b)=>Math.max(a,Math.min(b,v));
 function makeAtlas(){
  {const cv=document.createElement('canvas');cv.width=256;cv.height=128;const x=cv.getContext('2d');let sd=3;
@@ -337,7 +350,7 @@ makeAtlas();
     const b=(t%SC.beacon[0])<SC.beacon[1]?1:0;if(b!==lastB){lit(sB,b?1:SC.dim);lastB=b}};
    console.log('[world] signals: stoplight r/y/g/walk meshes',SG.r.length,SG.y.length,SG.g.length,SG.w.length,'| tower beacon meshes',BE.length)}
  }
- const PARK={hole:null};
+ const PARK={hole:null},glow=makeLightMap(X0,Z0,X1,Z1);
 
  // ground (was floating at roof height before)
  // world-map version of the bowl hole: footprint (convex hull) of every bowl triangle that dips below this ground plane
@@ -364,7 +377,7 @@ return CLs.map(c=>[c.x,c.y,c.z,c.lantern?1:0]);
 })(),dd=V(0,-1,0),mk=(w,h,f)=>{const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'));const x=new T.CanvasTexture(c);x.magFilter=x.minFilter=T.NearestFilter;return x},
   ad={transparent:true,blending:T.AdditiveBlending,depthWrite:false,fog:false},
   ct=mk(1,16,x=>{for(let i=0;i<16;i++){x.fillStyle='rgba(255,185,70,'+(.3*Math.pow(1-i/16,1.5)+.02).toFixed(3)+')';x.fillRect(0,i,1,1)}}),
-  pt=mk(32,32,x=>{const g=x.createRadialGradient(16,16,0,16,16,16);g.addColorStop(0,'rgba(255,185,70,.5)');g.addColorStop(1,'rgba(255,185,70,0)');x.fillStyle=g;x.fillRect(0,0,32,32)}),
+  pt=mk(32,32,x=>{const g=x.createRadialGradient(16,16,0,16,16,16);g.addColorStop(0,'rgba(255,185,70,.22)');g.addColorStop(1,'rgba(255,185,70,0)');x.fillStyle=g;x.fillRect(0,0,32,32)}),
   cn=new T.InstancedMesh(new T.ConeGeometry(1,1,12,1,true),new T.MeshBasicMaterial({map:ct,side:T.DoubleSide,...ad}),LH.length),
   pp=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:pt,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4,...ad}),LH.length),D=new T.Object3D(),gd=new T.Raycaster();
   LH.forEach(([x,y,z,isL],i)=>{gd.set(V(x,y,z),dd);gd.far=60;const h=gd.intersectObjects(ground)[0],gy=h?h.point.y:y-9,H=Math.max(2,y-gy);
@@ -372,7 +385,11 @@ return CLs.map(c=>[c.x,c.y,c.z,c.lantern?1:0]);
     if(isL){const g=new T.Sprite(new T.SpriteMaterial({map:pt,...ad}));g.position.set(x,y,z);g.scale.set(3.5,3.5,1);sc.add(g);D.scale.set(0,0,0)}
    else{D.position.set(x,gy+H/2,z);D.scale.set(H*.55,H,H*.55)}   D.updateMatrix();cn.setMatrixAt(i,D.matrix);
    D.rotation.x=-Math.PI/2;D.position.set(x,gy+.3,z);D.scale.set(isL?16:26,isL?16:26,1);D.updateMatrix();pp.setMatrixAt(i,D.matrix)});
-  cn.frustumCulled=pp.frustumCulled=false;sc.add(cn,pp)}
+  cn.frustumCulled=pp.frustumCulled=false;sc.add(cn,pp);
+  LH.forEach(([x,y,z,isL])=>glow.add(x,z,isL?11:19,isL?'255,190,110':'255,170,70',isL?.6:.85))}
+ {const NEON={opensign:'255,50,50',barsign:'255,60,120',videorentalsign:'230,70,255',dinersign:'255,70,55',gasstationsign:'255,140,30',delisign:'90,220,140',salonsign:'160,80,255',shopssigns:'255,200,120',megamartsign:'255,130,40'};
+  window.__WORLD.traverse(o=>{const k=o.isMesh&&NEON[o.userData.mn];if(!k)return;const b=new T.Box3().setFromObject(o),p=b.getCenter(new T.Vector3()),s=b.getSize(new T.Vector3());
+   if(Math.max(s.x,s.z)<20)glow.add(p.x,p.z,12,k,.75)})}
 
   const train=window.__WORLD.getObjectByName('Train');
  // ===== TRAIN TRACKS: we're really on the right track now. Tweak RAIL, then reload.
@@ -413,5 +430,5 @@ return CLs.map(c=>[c.x,c.y,c.z,c.lantern?1:0]);
   sc.traverse(o=>{if(!o.isMesh||o.userData.mn!=='fence'||!o.material||!o.material.uniforms||!o.material.uniforms.uFN)return;let p=o;while(p.parent&&p.parent!==window.__WORLD)p=p.parent;list.push({o,top:(p.name||'').toLowerCase()})});
   const apply=()=>list.forEach(({o,top})=>{const v=FV[BY[top]]||FV.chain,u=o.material.uniforms;u.uFN.value.set(v[0],v[1],v[2],0);if(v[0]>2.5)u.uCol.value.setRGB(.34,.23,.14);else u.uCol.value.setRGB(.3,.32,.36)});
   window.setFence=(mesh,variant)=>{BY[mesh.toLowerCase()]=variant;apply()};apply();console.log('[world] fences:',list.map(f=>f.top+' -> '+(BY[f.top]||'chain')).join(', '))}
-return{X0,X1,Z0,Z1,GY,ground,coll,parkBowl,INTM,PLACES,BARR,PARK,streets,sigTick,signMat};
+return{X0,X1,Z0,Z1,GY,ground,coll,parkBowl,INTM,PLACES,BARR,PARK,streets,sigTick,signMat,glow};
 }
