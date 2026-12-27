@@ -46,7 +46,7 @@ const K={},tch={t:0,s:0};let skate=false,indoors=false;
 addEventListener('keydown',e=>{if(Dlg.open)return;K[e.code]=1;if(e.code==='Space'&&!indoors)skate=!skate;if(e.code==='KeyL')lt();if(e.code==='KeyV')dbg();if(e.code==='KeyE'&&!e.repeat&&window.AIKA.act)window.AIKA.act();},true);
 addEventListener('keyup',e=>K[e.code]=0);
 $('sk').onclick=()=>{if(!Dlg.open&&!indoors)skate=!skate};
-const LV=[1,2.2,4,8],LN=['night','dusk','bright','preview'],st=()=>{$('lv').textContent='light: '+(U.uLM.value>.5?TIME:LN[LV.indexOf(U.uBr.value)])+' · view '+U.uDbg.value},setBr=v=>{U.uBr.value=v;const k=Math.min(v,4)-1;FOG.setRGB(.03+.05*k,.04+.06*k,.09+.12*k);st()},goTime=n=>{setTime(n,sc);st()},lt=()=>{if(U.uLM.value>.5){const k=Object.keys(TIMES);goTime(k[(k.indexOf(TIME)+1)%k.length])}else setBr(LV[(LV.indexOf(U.uBr.value)+1)%4])};window.nightTime=goTime;$('lt').onclick=lt;const dbg=()=>{U.uDbg.value=(U.uDbg.value+1)%4;st()};setBr(1);$('db').onclick=dbg;
+const LV=[1,2.2,4,8],LN=['night','dusk','bright','preview'],st=()=>{$('lv').textContent='light: '+(U.uLM.value>.5?TIME:LN[LV.indexOf(U.uBr.value)])+' · view '+U.uDbg.value},setBr=v=>{U.uBr.value=v;const k=Math.min(v,4)-1;FOG.setRGB(.03+.05*k,.04+.06*k,.09+.12*k);st()},goTime=n=>{setTime(n,sc);st()},lt=()=>{if(U.uLM.value>.5){const k=Object.keys(TIMES);goTime(k[(k.indexOf(TIME)+1)%k.length])}else {setBr(LV[(LV.indexOf(U.uBr.value)+1)%4]);if(window.roomBright)roomBright(U.uBr.value)}};window.nightTime=goTime;$('lt').onclick=lt;const dbg=()=>{U.uDbg.value=(U.uDbg.value+1)%4;st()};setBr(1);$('db').onclick=dbg;
 let t0=null;addEventListener('touchstart',e=>{if(e.target.tagName==='BUTTON'||e.target.closest('#dlg'))return;t0=[e.touches[0].clientX,e.touches[0].clientY]},{passive:true});
 addEventListener('touchmove',e=>{if(!t0)return;const c=e.touches[0];tch.s=-cl((c.clientX-t0[0])/50,-1,1);tch.t=cl(-(c.clientY-t0[1])/50,-.5,1)},{passive:true});
 addEventListener('touchend',()=>{t0=null;tch.t=tch.s=0});
@@ -176,7 +176,7 @@ function init(AK){
    fragmentShader:`uniform sampler2D uTex;uniform vec3 uMin;uniform vec2 uDim;uniform float uAx;varying vec3 vW;void main(){vec3 q=vW-uMin;vec2 uv=vec2((uAx<.5?q.x:q.z)/uDim.x,q.y/uDim.y);vec4 e=texture2D(uTex,uv);float rim=step(.95,uv.y);vec3 glass=vec3(.55,.8,.75),col=mix(glass,e.rgb*(.82+.18*uv.y),e.a);col=mix(col,vec3(.75,.95,.9),rim);gl_FragColor=vec4(col,max(max(.1,e.a*.9),rim*.7));}`})};
  let CG=null;const clearGlassMat=()=>CG||(CG=new T.ShaderMaterial({uniforms:{uRes:U.uRes,uSnap:{value:SNAP?1:0}},side:T.DoubleSide,transparent:true,depthWrite:false,vertexShader:VS,fragmentShader:`varying vec3 vW;void main(){float g=step(.93,.5+.5*sin((vW.x+vW.y*1.7+vW.z)*3.));gl_FragColor=vec4(vec3(.55,.75,.95)*(.9+.3*g),.07+.09*g);}`}));
  const mkPortal=(e,x,z,sx,sz,hd)=>({id:e.id,to:e.to,arrive:e.arrive,ask:e.ask,x,z,sx,sz,hd,sup:0});
- async function room(id){if(RM[id])return RM[id];const c=MAPS[id];if(c.inworld&&INTM[c.inworld]&&doorFrame(c.doorMk,c.inworld))return RM[id]=inRoom(id,c);console.error('[rooms] "'+id+'" has no in-world interior: expected a '+(c.inworld||'INT_*')+' group and a '+(c.doorMk||'DOOR_*')+' marker in the world GLB');return null}
+ async function room(id){if(RM[id])return RM[id];const c=MAPS[id];if(c.inworld&&INTM[c.inworld]&&doorFrame(c.doorMk,c.inworld)){const r=RM[id]=inRoom(id,c);ownLight(INTM[c.inworld].concat((c.lobby&&INTM[c.lobby])||[]),r,WINDOW_LIGHT[id]||0);return r};console.error('[rooms] "'+id+'" has no in-world interior: expected a '+(c.inworld||'INT_*')+' group and a '+(c.doorMk||'DOOR_*')+' marker in the world GLB');return null}
  const doors=[];
  // ===== markers straight from the map GLB: DOOR_ empties, HOP_ empties, INT_ interiors (built in place, shown only while inside)
  const WM=window.__WORLD,MK={doors:{},hops:[]};
@@ -416,6 +416,7 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
  const amb=sc.children.filter(o=>o.isHemisphereLight||o.isDirectionalLight).map(o=>({o,c:o.color.clone(),i:o.intensity}));
  // Aika picks up the colour of whatever lamp or sign she is standing under
 goTime(new URLSearchParams(location.search).get('time')||'night');
+ window.roomBright=v=>{const r=RM[cur];if(r&&r.bright)r.bright.value=v};
  const aikaLight=()=>{const out=U.uLM.value>.5,m=out?glow.at(pl.position.x,pl.position.z):[0,0,0];amb.forEach(({o,c,i})=>{o.color.setRGB(c.r+m[0],c.g+m[1],c.b+m[2]);o.intensity=out?i*TIMES[TIME].aika:i})};
  setLights(townL);
  // ===== skate park clue: said outside the fence, near the hole (HOPS[0] = the street-side ring of HOP_SkateFence). near = how close she notices, rearm = how far before it can repeat
