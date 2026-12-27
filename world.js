@@ -64,7 +64,7 @@ if(uLM>.5){/* outdoors: night ambient + baked lamp/neon map, sampled a little ou
 vec3 lm=texture2D(uLMap,(vW.xz+n.xz*2.-uLMr.xy)*uLMr.zw).rgb;l=l*uTint*LIGHT_AMB+lm*LIGHT_LAMP*uLamp*(1.-.85*smoothstep(3.,16.,vW.y));}
 if(uLM<.5)l*=mix(vec3(1.),uDay,uWinL);
 for(int i=0;i<12;i++){vec3 d=uL[i].xyz-vW;l+=uC[i]*uL[i].w/(1.+dot(d,d)*.004);}
-if(uWin>0.&&sd>.7){vec2 g=vec2(u/2.4,vW.y/2.8),f=fract(g),id=floor(g)+uWin*7.;
+if(uWin>0.&&sd>.7){vec2 g=vec2(u/2.4,(vW.y+9.5)/2.8),f=fract(g),id=floor(g)+uWin*7.;
 float w=step(.2,f.x)*step(f.x,.8)*step(.2,f.y)*step(f.y,.8);float on=step(.8,h(id));
 c=mix(c,c*.35,w*(1.-on));e+=w*on*vec3(1.,.72,.35)*.9;}
 e+=uEmit*vec3(.9,.05,.12)*(.35+.35*sin(uTime*3.));
