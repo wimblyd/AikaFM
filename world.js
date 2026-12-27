@@ -14,7 +14,7 @@ const FS=`
 #ifndef UNIT
 #define UNIT 1.
 #endif
-uniform vec3 uCol,uFog;uniform sampler2D uTex;uniform float uExp,uSh;uniform float uWin,uEmit,uTime,uRoad,uAmb,uTile,uBr,uDbg,uTop,uTS;uniform vec4 uL[12];uniform vec3 uC[12];uniform float uCw,uFade;uniform vec4 uFN;uniform float uLM;uniform sampler2D uLMap;uniform vec4 uLMr;uniform vec3 uOff;uniform vec3 uFA,uFB;uniform vec2 uFR;varying vec3 vW;varying vec4 vCw;
+uniform vec3 uCol,uFog;uniform sampler2D uTex;uniform float uExp,uSh;uniform float uWin,uEmit,uTime,uRoad,uAmb,uTile,uBr,uDbg,uTop,uTS;uniform vec4 uL[12];uniform vec3 uC[12];uniform float uCw,uFade;uniform vec4 uFN;uniform float uLM,uLamp;uniform vec3 uTint;uniform sampler2D uLMap;uniform vec4 uLMr;uniform vec3 uOff;uniform vec3 uFA,uFB;uniform vec2 uFR;varying vec3 vW;varying vec4 vCw;
 vec3 T(float t,vec2 f){f=fract(f);vec3 tc=texture2D(uTex,(vec2(mod(t,4.),1.-floor(t/4.))+f*.97+.015)/vec2(4.,2.)).rgb;if(uSh>.5)tc=mix(tc,vec3(.66),.85*smoothstep(7.,17.,length(vW-(cameraPosition*UNIT))));return tc;}
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 void main(){if(uFade>0.){/* hole-fade: only fragments inside a tube around the camera->Aika line (and in front of her) dither away; radius uFR = (at Aika, at camera) */
@@ -61,7 +61,7 @@ float bi=min(floor(sa/(sl/nb)),nb-1.);
 c=(mod(bi,2.)<.5?uCol:vec3(.07,.07,.09))*(.85+.25*h(floor(vW.xz*2.2)));}
 vec3 l=(vec3(.15,.18,.3)+vec3(.1,.13,.26)*(n.y*.5+.5)+vec3(.12,.14,.24)*max(dot(n,normalize(vec3(.3,.8,.4))),0.))*uBr+vec3(uAmb);
 if(uLM>.5){/* outdoors: night ambient + baked lamp/neon map, sampled a little out along the normal so walls catch the lamp in front */
-vec3 lm=texture2D(uLMap,(vW.xz+n.xz*2.-uLMr.xy)*uLMr.zw).rgb;l=l*LIGHT_AMB+lm*LIGHT_LAMP*(1.-.85*smoothstep(3.,16.,vW.y));}
+vec3 lm=texture2D(uLMap,(vW.xz+n.xz*2.-uLMr.xy)*uLMr.zw).rgb;l=l*uTint*LIGHT_AMB+lm*LIGHT_LAMP*uLamp*(1.-.85*smoothstep(3.,16.,vW.y));}
 for(int i=0;i<12;i++){vec3 d=uL[i].xyz-vW;l+=uC[i]*uL[i].w/(1.+dot(d,d)*.004);}
 if(uWin>0.&&sd>.7){vec2 g=vec2(u/2.4,vW.y/2.8),f=fract(g),id=floor(g)+uWin*7.;
 float w=step(.2,f.x)*step(f.x,.8)*step(.2,f.y)*step(f.y,.8);float on=step(.8,h(id));
@@ -73,7 +73,7 @@ if(uSh>.5&&uDbg<.5){vec3 k=vec3(.6);col=mix(col,k+(1.-k)*(1.-exp(-max(col-k,0.)/
 vec2 q=mod(gl_FragCoord.xy,2.);float t=(mod(q.x*2.+q.y*3.,4.)+.5)/4.-.5;
 col=floor(col*31.+.5+t)/31.;gl_FragColor=vec4(col,1.);}`;
 const FOG=new T.Color(.03,.04,.09);
-const U={uFA:{value:new T.Vector3()},uFB:{value:new T.Vector3()},uFR:{value:new T.Vector2(1.2,2.8)},uExp:{value:1},uSh:{value:0},uBr:{value:3.2},uDbg:{value:0},uTime:{value:0},uRes:{value:new T.Vector2()},uFog:{value:FOG},uLM:{value:0},uLMap:{value:null},uLMr:{value:new T.Vector4()},
+const U={uFA:{value:new T.Vector3()},uFB:{value:new T.Vector3()},uFR:{value:new T.Vector2(1.2,2.8)},uExp:{value:1},uSh:{value:0},uBr:{value:3.2},uDbg:{value:0},uTime:{value:0},uRes:{value:new T.Vector2()},uFog:{value:FOG},uLM:{value:0},uLamp:{value:1},uTint:{value:new T.Vector3(1,1,1)},uLMap:{value:null},uLMr:{value:new T.Vector4()},
  uL:{value:Array.from({length:12},()=>new T.Vector4())},uC:{value:Array.from({length:12},()=>new T.Vector3())}};
 const mat=(c,w=0,e=0,r=0,a=0,sn=0,t=0,tp=1,ts=1)=>new T.ShaderMaterial({uniforms:{...U,uWave:{value:new T.Vector2()},uCw:{value:0},uFade:{value:0},uFN:{value:new T.Vector4()},uOff:{value:new T.Vector3()},uCol:{value:new T.Color(...c)},uWin:{value:w},uEmit:{value:e},uRoad:{value:r},uAmb:{value:a},uSnap:{value:SNAP?sn:0},uTile:{value:t},uTop:{value:tp},uTS:{value:ts}},vertexShader:VS,fragmentShader:FS,side:T.DoubleSide,extensions:{derivatives:true}});
 const STATION_COLS={boardcream:[.88,.85,.78,6],boarddark:[.17,.17,.19,6],micred:[.79,.1,.07,6],pad1:[.76,.2,.12,6],pad2:[.85,.48,.12,6],pad3:[.82,.72,.12,6],pad4:[.2,.62,.32,6],pad5:[.17,.43,.76,6],pad6:[.5,.23,.67,6],screenmain:[.06,.22,.18,6],'@soundproof':[.14,.14,.17,6],'@wall':[.35,.28,.22,0],door:[.4,.3,.22,0],onair:[.9,.1,.15,6],desk:[.45,.3,.2,0],mixer:[.2,.2,.24,6],turntable:[.18,.18,.2,6],clock:[.9,.9,.8,6],lawnchair:[.3,.6,.4,3],chair:[.35,.2,.2,6],crate:[.2,.2,.25,3],records:[.15,.15,.18,6],cassette:[.8,.6,.2,6],casette:[.8,.6,.2,6],headphones:[.2,.2,.25,6],phone:[.7,.7,.65,6],mic:[.5,.5,.55,3],filecabinet:[.4,.45,.4,3],shelves:[.4,.28,.2,0],partition:[.4,.4,.45,3],trash:[.3,.3,.3,3],box:[.55,.42,.28,6],biggulp:[.9,.3,.5,6],soda:[.8,.2,.2,6],backpack:[.3,.5,.7,6],foldingtable:[.5,.4,.3,0],carts:[.4,.4,.45,3],wire:[.1,.1,.1,6],albumcover:[.8,.3,.5,6],bark:[.35,.25,.18,0],beige:[.62,.56,.48,1],blackcloth:[.12,.12,.14,6],blackleather:[.1,.1,.12,6],black:[.12,.12,.14,6],cardboard:[.6,.45,.3,6],cassettetape:[.8,.6,.2,6],clockfaces:[.9,.9,.8,6],clockpost:[.5,.5,.55,3],goldmetal:[.85,.7,.25,3],interiordoors:[.45,.38,.32,0],jazzcup:[.3,.6,.7,6],leaves:[.2,.5,.25,6],linolium:[.5,.48,.45,2],mattemetal:[.5,.52,.56,3],metal:[.75,.78,.8,3],milkcrate:[.2,.2,.25,3],planterpot:[.5,.3,.2,0],purple:[.45,.2,.55,6],sodacan:[.8,.2,.2,6],tamface:[.9,.75,.65,6],tamskin:[.9,.75,.65,6],teal:[.15,.5,.5,0],tunerandneedle:[.7,.7,.65,3],videoshelves:[.4,.3,.22,0],walls:[.5,.42,.35,1],whitehair:[.9,.9,.85,6],wood:[.45,.3,.18,0],circle003:[.55,.5,.45,3]},STATION_DEF=[.5,.45,.4,6];
@@ -86,6 +86,18 @@ function makeLightMap(x0,z0,x1,z1){
    const q=g.createRadialGradient(0,0,0,0,0,r);[[0,1],[.35,.6],[.7,.16],[1,0]].forEach(([s,k])=>q.addColorStop(s,'rgba('+rgb+','+a*k+')'));g.fillStyle=q;g.fillRect(-r,-r,r*2,r*2);g.restore();tx.needsUpdate=true;px=null},
   at(x,z){px=px||g.getImageData(0,0,S,S).data;const i=(cl((z-z0)/(z1-z0)*S|0,0,S-1)*S+cl((x-x0)/(x1-x0)*S|0,0,S-1))*4;return[(px[i]||0)/255,(px[i+1]||0)/255,(px[i+2]||0)/255]}};
 }
+// ===== TIMES OF NIGHT (edit freely). br = overall ambient, tint = ambient colour, lamp = lamps + neon strength,
+// fog = haze and sky colour, sky = multiplier on the distant skyline, aika = her base light
+const TIMES={
+ dusk:    {br:2.0,tint:[1.5,.9,.8],   lamp:.55,fog:[.20,.10,.14], sky:[7,3.4,2.2],aika:.9},
+ twilight:{br:1.4,tint:[1.05,.9,1.25],lamp:.85,fog:[.08,.07,.17], sky:[2.8,2.2,2.4],aika:.7},
+ night:   {br:1.0,tint:[1,1,1],       lamp:1,  fog:[.03,.04,.09], sky:[1,1,1],aika:.6},
+ deepnight:{br:.7,tint:[.8,.95,1.15], lamp:1,  fog:[.015,.022,.055],sky:[.6,.65,.75],aika:.5},
+ predawn: {br:1.15,tint:[.8,1.05,1.3],lamp:.85,fog:[.07,.11,.19], sky:[2,2.5,2.4],aika:.65},
+ dawn:    {br:2.2,tint:[1.35,1.05,.9],lamp:.35,fog:[.30,.20,.20], sky:[10,5.5,3.2],aika:.95}};
+let TIME='night';
+function setTime(name,sc){const t=TIMES[name];if(!t)return;TIME=name;U.uBr.value=t.br;U.uTint.value.set(...t.tint);U.uLamp.value=t.lamp;FOG.setRGB(...t.fog);
+ sc.traverse(o=>{if(o.userData.sky)o.material.color.setRGB(...t.sky);if(o.userData.lampFx)o.material.opacity=t.lamp})}
 const cl=(v,a,b)=>Math.max(a,Math.min(b,v));
 function makeAtlas(){
  {const cv=document.createElement('canvas');cv.width=256;cv.height=128;const x=cv.getContext('2d');let sd=3;
@@ -163,7 +175,7 @@ makeAtlas();
   for(let k=0;k<8;k++)dot((R()*TW)|0,(TH-90-R()*70)|0,3,'255,60,60',1);                // tower beacons
   gr=q.createLinearGradient(0,TH-26,0,TH);gr.addColorStop(0,'rgba(1,2,6,0)');gr.addColorStop(1,'rgba(1,2,6,.9)');q.fillStyle=gr;q.fillRect(0,TH-26,TW,26); // dark treeline at the bottom
   const tx=new T.CanvasTexture(c);tx.minFilter=T.LinearMipmapLinearFilter;tx.magFilter=T.LinearFilter;tx.wrapS=tx.wrapT=T.ClampToEdgeWrapping;
-  o.material=new T.MeshBasicMaterial({map:tx,fog:false,side:T.DoubleSide,depthWrite:false});o.renderOrder=-10;o.frustumCulled=false};
+  o.material=new T.MeshBasicMaterial({map:tx,fog:false,side:T.DoubleSide,depthWrite:false});o.renderOrder=-10;o.frustumCulled=false;o.userData.sky=1};
    {const apt=Wd.getObjectByName('INT_Apt');if(apt){Wd.updateMatrixWorld(true);for(const nm of['Takeout','FridgeLight']){const o=Wd.getObjectByName(nm);if(o&&o.parent!==apt){apt.attach(o);console.log('[world] moved',nm,'into INT_Apt (parent it in Blender to silence this)')}}}}
    Wd.traverse(o=>{if(!o.isMesh)return;if(isInt(o)){o.visible=false;stats.hidden++;const ip=intOf(o);(INTM[ip]=INTM[ip]||[]).push(o);return}
     if(topW(o).name.toLowerCase()==='backdrop'){farCity(o);return}
@@ -385,7 +397,7 @@ return CLs.map(c=>[c.x,c.y,c.z,c.lantern?1:0]);
     if(isL){const g=new T.Sprite(new T.SpriteMaterial({map:pt,...ad}));g.position.set(x,y,z);g.scale.set(3.5,3.5,1);sc.add(g);D.scale.set(0,0,0)}
    else{D.position.set(x,gy+H/2,z);D.scale.set(H*.55,H,H*.55)}   D.updateMatrix();cn.setMatrixAt(i,D.matrix);
    D.rotation.x=-Math.PI/2;D.position.set(x,gy+.3,z);D.scale.set(isL?16:26,isL?16:26,1);D.updateMatrix();pp.setMatrixAt(i,D.matrix)});
-  cn.frustumCulled=pp.frustumCulled=false;sc.add(cn,pp);
+  cn.frustumCulled=pp.frustumCulled=false;sc.add(cn,pp);cn.userData.lampFx=pp.userData.lampFx=1;
   LH.forEach(([x,y,z,isL])=>glow.add(x,z,isL?11:19,isL?'255,190,110':'255,170,70',isL?.6:.85))}
  {const NEON={opensign:'255,50,50',barsign:'255,60,120',videorentalsign:'230,70,255',dinersign:'255,70,55',gasstationsign:'255,140,30',delisign:'90,220,140',salonsign:'160,80,255',shopssigns:'255,200,120',megamartsign:'255,130,40'};
   window.__WORLD.traverse(o=>{const k=o.isMesh&&NEON[o.userData.mn];if(!k)return;const b=new T.Box3().setFromObject(o),p=b.getCenter(new T.Vector3()),s=b.getSize(new T.Vector3());
