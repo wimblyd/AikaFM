@@ -36,7 +36,7 @@ const fill=(geo,list)=>{const v=list.flatMap(quad);geo.setAttribute('position',n
 const mesh=new T.Mesh(new T.BufferGeometry(),mat),ghost=new T.Mesh(new T.BufferGeometry(),mat);
 mesh.frustumCulled=ghost.frustumCulled=false;ghost.visible=false;sc.add(mesh,ghost);
 
-const meshes=()=>{const a=[];sc.traverseVisible(o=>{if(!o.isMesh||o===ghost)return;for(let p=o;p;p=p.parent)if(p===pl)return;a.push(o)});return a};
+const meshes=()=>{const a=[];sc.traverseVisible(o=>{if(!o.isMesh||o===ghost)return;for(let p=o;p;p=p.parent)if(p.userData.aika)return;a.push(o)});return a};
 const aim=()=>{if(!mouse)return;ray.setFromCamera(mouse,cam);const h=ray.intersectObjects(meshes(),false).find(h=>h.face);if(!h)return;
  const n=h.object===mesh?null:h.face.normal.clone().transformDirection(h.object.matrixWorld);if(n&&n.dot(ray.ray.direction)>0)n.negate();return{h,n}};
 const draft=()=>{const a=aim();if(!a||!a.n)return;const snap=x=>Math.round(x*4)/4,p=a.h.point,n=a.n;
