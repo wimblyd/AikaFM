@@ -46,7 +46,7 @@ const K={},tch={t:0,s:0};let skate=false,indoors=false;
 addEventListener('keydown',e=>{if(Dlg.open)return;K[e.code]=1;if(e.code==='Space'&&!indoors)skate=!skate;if(e.code==='KeyL')lt();if(e.code==='KeyV')dbg();if(e.code==='KeyE'&&!e.repeat&&window.AIKA.act)window.AIKA.act();},true);
 addEventListener('keyup',e=>K[e.code]=0);
 $('sk').onclick=()=>{if(!Dlg.open&&!indoors)skate=!skate};
-const LV=[1,2.2,4,8],LN=['night','dusk','bright','preview'],st=()=>{$('lv').textContent='light: '+LN[LV.indexOf(U.uBr.value)]+' · view '+U.uDbg.value},setBr=v=>{U.uBr.value=v;const k=Math.min(v,4)-1;FOG.setRGB(.03+.05*k,.04+.06*k,.09+.12*k);st()},lt=()=>setBr(LV[(LV.indexOf(U.uBr.value)+1)%4]);$('lt').onclick=lt;const dbg=()=>{U.uDbg.value=(U.uDbg.value+1)%4;st()};setBr(4);$('db').onclick=dbg;
+const LV=[1,2.2,4,8],LN=['night','dusk','bright','preview'],st=()=>{$('lv').textContent='light: '+LN[LV.indexOf(U.uBr.value)]+' · view '+U.uDbg.value},setBr=v=>{U.uBr.value=v;const k=Math.min(v,4)-1;FOG.setRGB(.03+.05*k,.04+.06*k,.09+.12*k);st()},lt=()=>setBr(LV[(LV.indexOf(U.uBr.value)+1)%4]);$('lt').onclick=lt;const dbg=()=>{U.uDbg.value=(U.uDbg.value+1)%4;st()};setBr(1);$('db').onclick=dbg;
 let t0=null;addEventListener('touchstart',e=>{if(e.target.tagName==='BUTTON'||e.target.closest('#dlg'))return;t0=[e.touches[0].clientX,e.touches[0].clientY]},{passive:true});
 addEventListener('touchmove',e=>{if(!t0)return;const c=e.touches[0];tch.s=-cl((c.clientX-t0[0])/50,-1,1);tch.t=cl(-(c.clientY-t0[1])/50,-.5,1)},{passive:true});
 addEventListener('touchend',()=>{t0=null;tch.t=tch.s=0});
@@ -69,7 +69,7 @@ const er=e=>{console.error(e);$('loc').textContent=location.protocol==='file:'?'
 GL.load('assets/world.glb',c=>{window.__WORLD=c.scene;GL.load('assets/aika.glb',a=>init(a.scene),undefined,er)},undefined,er);
 
 function init(AK){
-  const lights=[],V=(x,y,z)=>new T.Vector3(x,y,z),{X0,X1,Z0,Z1,GY,ground,coll,parkBowl,INTM,PLACES,BARR,PARK,streets,sigTick,signMat}=buildWorld(sc);
+  const lights=[],V=(x,y,z)=>new T.Vector3(x,y,z),{X0,X1,Z0,Z1,GY,ground,coll,parkBowl,INTM,PLACES,BARR,PARK,streets,sigTick,signMat,glow}=buildWorld(sc);
 
  // ===== invisible-wall warnings. When Aika runs into a collider/zone with a key here she gets a one-line toast and the autopilot turns her around.
  // Name Blender walls Barrier_<key> (e.g. Barrier_Woods2 -> 'woods'). skateOnly = only triggers while skating.
@@ -411,7 +411,12 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
  const fade=v=>new Promise(r=>{$('fade').style.opacity=v;setTimeout(r,380)});
  // camera follow distance (was 11 in town; rooms use MAPS cd * CAM_ROOM)
  const CAM_TOWN=8.5,CAM_ROOM=.75,CAM_LIFT=1; // CAM_LIFT: extra follow-camera height, everywhere
- let lastDoor=null,busy=0,cur='town',CD=CAM_TOWN,MB={x0:X0+1,x1:X1-1,z0:Z0+1,z1:Z1-1},townBr=4;const TB=MB,tonight={},townL=lights.slice(0,12);setLights(townL);
+ let lastDoor=null,busy=0,cur='town',CD=CAM_TOWN,MB={x0:X0+1,x1:X1-1,z0:Z0+1,z1:Z1-1},townBr=1;const TB=MB,tonight={},townL=[]; // outdoor light lives in the light map now
+ lights.forEach(l=>glow.add(l.p.x,l.p.z,14,[l.c.r,l.c.g,l.c.b].map(v=>v*255|0).join(),.6));
+ const amb=sc.children.filter(o=>o.isHemisphereLight||o.isDirectionalLight).map(o=>({o,c:o.color.clone(),i:o.intensity}));
+ // Aika picks up the colour of whatever lamp or sign she is standing under
+ const aikaLight=()=>{const out=U.uLM.value>.5,m=out?glow.at(pl.position.x,pl.position.z):[0,0,0];amb.forEach(({o,c,i})=>{o.color.setRGB(c.r+m[0],c.g+m[1],c.b+m[2]);o.intensity=out?i*.6:i})};
+ setLights(townL);
  // ===== skate park clue: said outside the fence, near the hole (HOPS[0] = the street-side ring of HOP_SkateFence). near = how close she notices, rearm = how far before it can repeat
  const CLUE={near:12,rearm:30,sup:0,say:[`The skate park's closed for the night. Technically.`,`Nobody's ever stopped us from going in, though.`]};
  async function handle(d){lastDoor=d;const c=d.c;
@@ -419,8 +424,8 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
   if(await Dlg.choice(c.q,['Go inside','Leave'])===0){if(c.group)tonight[c.group]=d.key;await approach(d.x+d.nx*1.2,d.z+d.nz*1.2);if(c.after)await note(c.after);go(c.map,d,c.arrive)}}
  async function usePortal(p){if(p.ask){if(await Dlg.choice(p.ask,['Yes','Stay'])!==0)return;await approach(p.x,p.z,.9)}go(p.to,lastDoor,p.arrive)}
  async function go(id,d,arrive){if(id!=='town'&&!(await room(id))){toast("This door won't open yet.");return}let arr=null;busy=1;if(id!=='town'){indoors=true;skate=false;$('sk').style.display='none'}await fade(1);{const pr=RM[cur];if(cur!=='town'&&pr&&pr.on)pr.on(false)}R=(id==='town'?1.2:.8);
-  if(id==='town'){indoors=false;$('sk').style.display='';setLights(townL);setBr(townBr);U.uExp.value=1;U.uSh.value=0;MB=TB;CD=CAM_TOWN;fix.scale.setScalar(FSH);cur='town';rp.visible=true;P.set(d.x+d.nx*1.5,GY+.5,d.z+d.nz*1.5);hd=Math.atan2(d.nx,d.nz);d.sup=1}
-  else{const r=await room(id);if(r.on)r.on(true);R=.8*(r.aika||1);if(cur==='town')townBr=U.uBr.value;setLights(r.lights);setBr(r.light);U.uExp.value=r.exp===undefined?1:r.exp;U.uSh.value=r.exp===undefined?0:1;MB=r.b;CD=(r.cd||7)*CAM_ROOM;fix.scale.setScalar(FSH*(r.aika||1));cur=id;rp.visible=false;
+  if(id==='town'){indoors=false;$('sk').style.display='';setLights(townL);setBr(townBr);U.uLM.value=1;U.uExp.value=1;U.uSh.value=0;MB=TB;CD=CAM_TOWN;fix.scale.setScalar(FSH);cur='town';rp.visible=true;P.set(d.x+d.nx*1.5,GY+.5,d.z+d.nz*1.5);hd=Math.atan2(d.nx,d.nz);d.sup=1}
+  else{const r=await room(id);if(r.on)r.on(true);R=.8*(r.aika||1);if(cur==='town')townBr=U.uBr.value;setLights(r.lights);U.uLM.value=0;setBr(r.light);U.uExp.value=r.exp===undefined?1:r.exp;U.uSh.value=r.exp===undefined?0:1;MB=r.b;CD=(r.cd||7)*CAM_ROOM;fix.scale.setScalar(FSH*(r.aika||1));cur=id;rp.visible=false;
    if(r.elev){r.elev.t=r.elev.target=0;r.elev.dy=0;applyElev(r.elev)}arr=(r.onArrive&&r.onArrive[arrive])||null;const q=(r.spawns&&r.spawns[arrive])||r.portals.find(z=>z.id===arrive)||r.portals[0];P.set(q.sx,(q.y===undefined?GY:q.y)+.5,q.sz);hd=q.hd;r.portals.forEach(z=>z.sup=Math.hypot(q.sx-z.x,q.sz-z.z)<3.2?1:0)}
   spd=0;vy=0;first=true;if(arr)arr();else stepIn(2.2);await fade(0);busy=0}
  function doorAnim(){if(cur==='town')return;const r=RM[cur];if(r&&r.doors)for(const d of r.doors)d.o.visible=cur==='apartment'/*apartment doors stay shut*/||d.keep||Math.hypot(P.x-d.x,P.z-d.z)>5.2}
@@ -653,7 +658,7 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
   if(gh){const ty=gh.point.y;if(P.y>ty+.05){vy-=40*dt;P.y=Math.max(ty,P.y+vy*dt)}else if(gh.object.userData.stepUp&&ty-P.y>.05){P.y=Math.min(ty,P.y+10*dt);vy=0}else{P.y=ty;vy=0}}
   else{vy-=40*dt;P.y+=vy*dt;if(P.y<spawn.y-80){P.copy(spawn);vy=0}}
   if(window.CLIMBPOS){P.copy(window.CLIMBPOS);vy=0;spd=0}
-  pose(dt,spd,skate);trig();updAct();doorAnim();elevTick(dt);gateTick(dt);trainTick(dt);critterTick(tm);
+  pose(dt,spd,skate);aikaLight();trig();updAct();doorAnim();elevTick(dt);gateTick(dt);trainTick(dt);critterTick(tm);
   pl.position.copy(P);pl.rotation.set(0,hd,skate?-s*.15*Math.min(1,Math.abs(spd)/10):0);
   const tp=V(P.x-fx*CD,P.y+CD*.5+CAM_LIFT,P.z-fz*CD);if(cam.position.equals(camShown))cam.position.copy(camF); /* undo last frame's pull-in, unless an event camera moved it */
   if(first){boom=null;hold=0;cam.position.lerpVectors(V(P.x,P.y+2.6,P.z),tp,.6);first=false}else cam.position.lerp(tp,1-Math.exp(-6*dt));
