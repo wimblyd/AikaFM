@@ -12,7 +12,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated}
 #loc{left:0;right:0;bottom:56px;text-align:center;font-size:18px;letter-spacing:1px}
 #help{left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);text-align:center;font-size:12px;color:var(--dim)}
 #act{position:fixed;left:16px;bottom:64px;padding:14px 18px;border:2px solid var(--fg);background:#0a2a2add;color:var(--fg);font:inherit;font-size:17px;z-index:3;animation:actp 1s ease-in-out infinite alternate}@keyframes actp{from{opacity:.75}to{opacity:1}}
-#sk,#lt,#db,#cm,#fd{position:fixed;right:16px;bottom:64px;padding:12px 16px;border:2px solid var(--fg);background:#0a1a1acc;color:var(--fg);font:inherit;font-size:15px}
+#sk,#lt,#db,#cm,#fd,#cu{position:fixed;right:16px;bottom:64px;padding:12px 16px;border:2px solid var(--fg);background:#0a1a1acc;color:var(--fg);font:inherit;font-size:15px}
 #dlg{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 40px);background:#060a10ee;border:2px solid var(--fg);padding:12px 14px;font-size:16px;line-height:1.45;z-index:6;max-width:640px;margin:0 auto}
 #dlg[hidden]{display:none}
 #dtx{min-height:2.9em}
@@ -28,7 +28,7 @@ body::after{content:"";position:fixed;inset:0;pointer-events:none;background:rep
 <div class="o" id="loc">loading…</div>
 <div class="o" id="help">WASD / arrows move · Space = board · E = enter · L = light · touch: drag to steer</div>
 <div id="dlg" hidden><div id="dtx"></div><div id="dop"></div></div><button id="act" style="display:none"></button><div id="fade"></div><div class="o" id="toast"></div>
-<button id="sk">BOARD</button><button id="lt" style="bottom:116px">LIGHT</button><button id="db" style="bottom:168px">VIEW</button><button id="cm" style="bottom:220px">1ST P</button><button id="fd" style="bottom:272px">FADE</button>
+<button id="sk">BOARD</button><button id="lt" style="bottom:116px">LIGHT</button><button id="db" style="bottom:168px">VIEW</button><button id="cm" style="bottom:220px">1ST P</button><button id="fd" style="bottom:272px">FADE</button><button id="cu" style="bottom:324px">CULL</button>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="world.js"></script>
@@ -239,9 +239,14 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
   ms.forEach(o=>{o.userData.interior=c.inworld!=='INT_Diner';o.material.polygonOffset=!o.userData.interior /* diner floor needs its offset from outside too */});
   if(c.lobby)ms.forEach(o=>{if(!lob.includes(o)&&o!==fmh)o.visible=false}); // from the street only the lobby (and its floor) is drawn
   if(c.sealed)ms.forEach(o=>o.visible=false); // sealed (windowless) rooms: only drawn while you're inside
-  return{c0:coll0,fm:fmh,fl,gy:gy0,lights:lts,light:c.light,cd:c.cd,aika:c.aika,exp:c.exp,b:{x0:bb.min.x+.9,x1:bb.max.x-.9,z0:bb.min.z+.9,z1:bb.max.z-.9},portals:pts,spawns,acts,elev,onArrive,on,doors:dl.map(o=>{const q=new T.Box3().setFromObject(o).getCenter(V(0,0,0));return{o,x:q.x,z:q.z,keep:pts.some(p=>Math.hypot(p.x-q.x,p.z-q.z)<4)}}),get ceil(){return c.slab!==undefined&&P.y<c.slab-.5?c.slab-.5:bb.max.y}}} // slab: while Aika is below the upper floor the camera stays below it too
+  return{ms,c0:coll0,fm:fmh,fl,gy:gy0,lights:lts,light:c.light,cd:c.cd,aika:c.aika,exp:c.exp,b:{x0:bb.min.x+.9,x1:bb.max.x-.9,z0:bb.min.z+.9,z1:bb.max.z-.9},portals:pts,spawns,acts,elev,onArrive,on,doors:dl.map(o=>{const q=new T.Box3().setFromObject(o).getCenter(V(0,0,0));return{o,x:q.x,z:q.z,keep:pts.some(p=>Math.hypot(p.x-q.x,p.z-q.z)<4)}}),get ceil(){return c.slab!==undefined&&P.y<c.slab-.5?c.slab-.5:bb.max.y}}} // slab: while Aika is below the upper floor the camera stays below it too
 
- Object.keys(MAPS).forEach(id=>{const c=MAPS[id];if(c.inworld&&INTM[c.inworld]&&doorFrame(c.doorMk,c.inworld))RM[id]=inRoom(id,c)});
+ Object.keys(MAPS).forEach(id=>{const c=MAPS[id];if(c.inworld&&INTM[c.inworld]&&doorFrame(c.doorMk,c.inworld)){const r=RM[id]=inRoom(id,c);ownLight(r.ms,r,WINDOW_LIGHT[id]||0)}}); // each room keeps its own lighting, seen from the street too
+ // ===== TOWN LIGHT ===== rooms have their own now, so whatever still shares U is the town: it gets a copy that only follows U while outdoors
+ {const TU=window.TU={};for(const k of['uLM','uBr','uWinL','uExp','uSh'])TU[k]={value:U[k].value};TU.uFog={value:U.uFog.value.clone()};for(const k of['uL','uC'])TU[k]={value:U[k].value.map(v=>v.clone())};
+  sc.traverse(o=>{const u=o.material&&o.material.uniforms;if(u&&u.uLM===U.uLM)Object.assign(u,TU)});
+  window.ROOMBOXES=Object.values(RM).map(r=>({x0:r.b.x0-.9,x1:r.b.x1+.9,z0:r.b.z0-.9,z1:r.b.z1+.9}));
+  (function sync(){requestAnimationFrame(sync);if(U.uLM.value<.5)return;for(const k of['uLM','uBr','uWinL','uExp','uSh'])TU[k].value=U[k].value;TU.uFog.value.copy(U.uFog.value);for(const k of['uL','uC'])TU[k].value.forEach((v,n)=>v.copy(U[k].value[n]))})()}
  window.setFloor=(id,off)=>{const r=RM[id];if(!r||!r.fl){console.log('rooms:',Object.keys(RM).join(', '));return}const y=r.gy+off;if(r.fm){r.fm.position.y=y;r.fm.updateMatrixWorld()}r.fl.position.y=y;r.fl.updateMatrixWorld();console.log(id,'floor y =',y.toFixed(3),'(ground',r.gy.toFixed(3),'+',off+')')}; // dev: setFloor('video',.15) raises/lowers a room's generated floor live
  /* ===================== EVENTS =====================
     Every interactable EVENT_ object is one entry in EVENTS (window.EVENTS, editable live). An entry is:
@@ -402,6 +407,17 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
  let FADE=false;const fading=new Set(),fadeOn=()=>FADE; /* fading = see-through strengths still easing in or out */
  const fadeToggle=()=>{if(Dlg.open)return;FADE=!FADE;FP=false;first=true;toast('dev: 3rd person fade '+(FADE?'ON':'OFF'))};
  addEventListener('keydown',e=>{if(e.code==='KeyG'&&!e.repeat)fadeToggle()});$('fd').onclick=fadeToggle;
+// dev: distance cull test (K or the CULL button): small pieces stop drawing far from Aika; collision is untouched
+const CULL_R=8,CULL_AT=[0,150,100,75],CULL_GAP=5; /* radius that counts as small · distances the button cycles (0 = off) · hide past +gap, return inside -gap */
+let cullI=0;
+const cullRun=()=>{const at=CULL_AT[cullI],a=new T.Vector3(),s=new T.Sphere();pl.getWorldPosition(a);
+ window.__WORLD.traverse(o=>{if(!o.isMesh)return; // interiors seen from the street count too: most of the small stuff is in there
+  if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();s.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld);
+  const d=s.center.distanceTo(a)-s.radius,off=o.layers.mask!==1;
+  o.layers.set(at&&s.radius<CULL_R&&d>at+(off?-CULL_GAP:CULL_GAP)?1:0)})}; // layer 1 = not drawn, so .visible stays free for everything else
+const cullToggle=()=>{if(Dlg.open)return;cullI=(cullI+1)%CULL_AT.length;cullRun();toast('dev: cull '+(CULL_AT[cullI]?'past '+CULL_AT[cullI]:'OFF'))};
+setInterval(()=>{if(cullI)cullRun()},250);
+addEventListener('keydown',e=>{if(e.code==='KeyK'&&!e.repeat)cullToggle()});$('cu').onclick=cullToggle;
  const fpToggle=()=>{if(Dlg.open)return;FP=!FP;FADE=false;pit=0;first=true;toast('dev: first person '+(FP?(cur==='town'?'ON (kicks in indoors)':'ON'):'OFF'))};
  addEventListener('keydown',e=>{if(e.code==='KeyC'&&!e.repeat)fpToggle()});$('cm').onclick=fpToggle;
  for(const id of['fd','cm']){const b=$(id);if(b)b.addEventListener('click',()=>b.blur())} // drop focus, so Space/Enter in dialogue can't press the button again
