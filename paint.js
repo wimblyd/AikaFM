@@ -3,6 +3,8 @@
 // size, width and height step by 0.05 (hold Shift for 0.25)
 // R = next style (Shift+R = back), on the decal under the mouse or on your brush
 // styles: assets/decals/<file>.png, listed by type in assets/decals/list.json
+// lit windows glow: 'window lit', or any style whose name ends in _lit
+// F = read the poster or menu in front of Aika (paint mode off)
 // T = cycle tile · U = old window grid · X = export decals.json · 0 = drop local draft
 (()=>{
 const KEY='aikafm.paint',SHEET='assets/props.png'; // 512x512, 4x4 cells, same order as ITEMS
@@ -37,24 +39,39 @@ pack();
 const style=d=>art[d.i].find(e=>e.n===d.v)||art[d.i][0];
 const FREE=[5,6,7,10]; // posters, tags, menus keep their own shape (height stays, width follows the image)
 
-// lit like the outdoor walls (same light map and LIGHT_ values)
-const mat=new T.ShaderMaterial({uniforms:{...U,uS:tex},side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4,
- vertexShader:'varying vec3 vW;varying vec2 vUv;void main(){vUv=uv;vW=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}',
+// same light math as the walls: lamps outdoors, room lights indoors (U is shared, so it switches with them)
+const mat=new T.ShaderMaterial({uniforms:{...U,uS:tex},side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4,extensions:{derivatives:true},
+ vertexShader:'attribute float glow;varying float vG;varying vec3 vW;varying vec2 vUv;void main(){vUv=uv;vG=glow;vW=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}',
  fragmentShader:FS.match(/#define LIGHT_\w+ [\d.]+/g).join('\n')+`
-uniform sampler2D uS,uLMap;uniform vec4 uLMr;uniform vec3 uTint,uFog;uniform float uBr,uLamp;varying vec3 vW;varying vec2 vUv;
+uniform sampler2D uS,uLMap;uniform vec4 uLMr;uniform vec4 uL[12];uniform vec3 uC[12];uniform vec3 uTint,uFog,uDay;uniform float uBr,uLamp,uLM,uWinL,uExp,uSh;
+varying float vG;varying vec3 vW;varying vec2 vUv;
 void main(){vec4 c=texture2D(uS,vUv);if(c.a<.5)discard;
-vec3 l=vec3(.32,.39,.69)*uBr*uTint*LIGHT_AMB+texture2D(uLMap,(vW.xz-uLMr.xy)*uLMr.zw).rgb*LIGHT_LAMP*uLamp*(1.-.85*smoothstep(3.,16.,vW.y));
-float d=length(vW-cameraPosition);gl_FragColor=vec4(mix(c.rgb*l,uFog,1.-exp(-d*d*.00006)),1.);}`});
+vec3 n=normalize(cross(dFdx(vW),dFdy(vW)));if(!gl_FrontFacing&&dot(n,cameraPosition-vW)<0.)n=-n;
+if(1.-abs(n.y)>.7)c.rgb*=mix(.6+.4*smoothstep(-9.,4.,vW.y),1.,vG);
+vec3 l=(vec3(.15,.18,.3)+vec3(.1,.13,.26)*(n.y*.5+.5)+vec3(.12,.14,.24)*max(dot(n,normalize(vec3(.3,.8,.4))),0.))*uBr;
+if(uLM>.5)l=l*uTint*LIGHT_AMB+texture2D(uLMap,(vW.xz+n.xz*2.-uLMr.xy)*uLMr.zw).rgb*LIGHT_LAMP*uLamp*(1.-.85*smoothstep(3.,16.,vW.y));
+else l=(l+vec3(.75))*mix(vec3(1.),uDay,uWinL);
+for(int i=0;i<12;i++){vec3 d=uL[i].xyz-vW;l+=uC[i]*uL[i].w/(1.+dot(d,d)*.004);}
+vec3 col=mix(c.rgb*l*uExp,c.rgb*.95,vG);float d=length(vW-cameraPosition);col=mix(col,uFog,1.-exp(-d*d*.00006));
+if(uSh>.5){vec3 k=vec3(.6);col=mix(col,k+(1.-k)*(1.-exp(-max(col-k,0.)/(1.-k))),step(k,col));}
+vec2 q=mod(gl_FragCoord.xy,2.);float t=(mod(q.x*2.+q.y*3.,4.)+.5)/4.-.5;
+gl_FragColor=vec4(floor(col*31.+.5+t)/31.,1.);}`});
 
-// every decal lives in ONE mesh: one draw call
+// street decals keep the town light (TU) while Aika is indoors, room decals follow the room
+const street=mat.clone();street.uniforms={...mat.uniforms};
+const inside=d=>(window.ROOMBOXES||[]).some(b=>{const x=d.p[0]+d.n[0]*.3,z=d.p[2]+d.n[2]*.3;return x>b.x0&&x<b.x1&&z>b.z0&&z<b.z1});
+
+// every decal lives in ONE mesh: street group + room group
 const quad=d=>{const n=new T.Vector3(...d.n),up=Math.abs(n.y)>.9?new T.Vector3(0,0,-1):new T.Vector3(0,1,0),r=up.clone().cross(n).normalize(),v=n.clone().cross(r),
  it=ITEMS[d.i],e=style(d),h=it[2]*d.s*(d.h||1)/2,w=(FREE.includes(d.i)&&e.n!=='plain'?it[2]*e.sw/e.sh:it[1])*d.s*(d.w||1)/2,m=it[4]?Math.max(1,Math.round(w*2/(it[1]*d.s))):1,o=new T.Vector3(...d.p).addScaledVector(n,.04),
  [x,y,uw,uh]=e.uv,UV=[[x,y],[x+uw,y],[x+uw,y+uh],[x,y+uh]];
  return Array.from({length:m},(_,j)=>{const P=[[0,-1],[1,-1],[1,1],[0,1]].map(([a,b])=>o.clone().addScaledVector(r,-w+(j+a)*2*w/m).addScaledVector(v,b*h));
   return[0,1,2,0,2,3].map(k=>[P[k],UV[k]])}).flat()};
-const fill=(geo,list)=>{const v=list.flatMap(quad);geo.setAttribute('position',new T.Float32BufferAttribute(v.flatMap(q=>q[0].toArray()),3));
+const glows=d=>d.i===0||/_lit$/.test(style(d).n)?1:0;
+const fill=(geo,list)=>{const v=list.flatMap(d=>{const g=glows(d);return quad(d).map(q=>[...q,g])});
+ geo.setAttribute('glow',new T.Float32BufferAttribute(v.map(q=>q[2]),1));geo.setAttribute('position',new T.Float32BufferAttribute(v.flatMap(q=>q[0].toArray()),3));
  geo.setAttribute('uv',new T.Float32BufferAttribute(v.flatMap(q=>q[1]),2))};
-const mesh=new T.Mesh(new T.BufferGeometry(),mat),ghost=new T.Mesh(new T.BufferGeometry(),mat);
+const mesh=new T.Mesh(new T.BufferGeometry(),[street,mat]),ghost=new T.Mesh(new T.BufferGeometry(),mat);
 mesh.frustumCulled=ghost.frustumCulled=false;ghost.visible=false;sc.add(mesh,ghost);
 
 const meshes=()=>{const a=[];sc.traverseVisible(o=>{if(!o.isMesh||o===ghost)return;const m=o.material;if(o.userData.lampFx||m&&(m.blending===T.AdditiveBlending||m.transparent&&!m.depthWrite))return;for(let p=o;p;p=p.parent)if(p.userData.aika)return;a.push(o)});return a};
@@ -69,9 +86,10 @@ const draft=()=>{const a=aim();if(!a||!a.n)return;const snap=x=>Math.round(x*4)/
 // which decal is under the mouse (each one is 2 triangles per pane)
 const pick=()=>{ray.setFromCamera(mouse,cam);const h=ray.intersectObject(mesh)[0];if(!h)return -1;
  let f=h.faceIndex*3;return data.decals.findIndex(d=>(f-=quad(d).length)<0)};
-const preview=()=>{const d=on&&draft();ghost.visible=!!d;if(d)fill(ghost.geometry,[d])};
+const preview=()=>{const d=on&&draft();ghost.visible=!!d;if(d){ghost.material=inside(d)?mat:street;fill(ghost.geometry,[d])}};
 
-const apply=()=>{fill(mesh.geometry,data.decals);mesh.geometry.computeBoundingSphere();mesh.visible=data.decals.length>0;
+const apply=()=>{Object.assign(street.uniforms,window.TU);data.decals.sort((a,b)=>inside(a)-inside(b));fill(mesh.geometry,data.decals);
+ const g2=mesh.geometry,out=data.decals.filter(d=>!inside(d)).reduce((n,d)=>n+quad(d).length,0);g2.clearGroups();g2.addGroup(0,out,0);g2.addGroup(out,g2.attributes.position.count-out,1);mesh.geometry.computeBoundingSphere();mesh.visible=data.decals.length>0;
  sc.traverse(o=>{const u=o.isMesh&&o.material&&o.material.uniforms;if(!u||!u.uWin)return;
   if(o.userData.win===undefined)o.userData.win=u.uWin.value;u.uWin.value=data.noWin?0:o.userData.win;
   const t=data.tiles[o.userData.mn];if(t){if(t.t!==undefined)u.uTile.value=t.t;if(t.top!==undefined)u.uTop.value=t.top}})};
@@ -107,4 +125,21 @@ addEventListener('pointerdown',e=>{if(!on||e.target!==rd.domElement)return;e.sto
  if(e.button===2){const k=pick();if(k>=0){data.decals.splice(k,1);save()}}
  else{const d=draft();if(d){data.decals.push(d);save()}}},true);
 addEventListener('contextmenu',e=>{if(on)e.preventDefault()});
+
+// ===== READ ===== posters and menus, shown from the full-size PNG
+const box=(css,tag='div')=>{const el=document.createElement(tag);el.style.cssText='position:fixed;display:none;z-index:50;'+css;document.body.appendChild(el);return el};
+const view=box('inset:0;background:#05060ce6;align-items:center;justify-content:center;'),page=document.createElement('canvas');view.appendChild(page);
+page.style.cssText='position:static;height:auto;max-width:90vw;max-height:90vh;image-rendering:pixelated';
+const hint=box('left:50%;bottom:96px;transform:translateX(-50%);font:inherit;padding:8px 14px;background:#0b1416;color:#9fe8d8;border:1px solid #9fe8d8;','button');hint.textContent='F = read';
+let near=null;
+const find=()=>{let a=null;sc.children.forEach(o=>{if(o.userData.aika)a=o.position});if(!a||on||Dlg.open)return null;let best=null,bd=7;
+ data.decals.forEach(d=>{if(d.i!==5&&d.i!==10||style(d).n==='plain')return;const x=a.x-d.p[0],z=a.z-d.p[2],r=Math.hypot(x,z);
+  if(r<bd&&Math.abs(a.y-d.p[1])<8&&x*d.n[0]+z*d.n[2]>0){best=d;bd=r}});return best};
+const read=d=>{const e=style(d),k=Math.max(1,Math.floor(Math.min(innerWidth*.9/e.sw,innerHeight*.9/e.sh)));page.width=e.sw;page.height=e.sh;
+ page.getContext('2d').drawImage(e.img,0,0);page.style.width=e.sw*k+'px';view.style.display='flex';hint.style.display='none'};
+const shut=()=>view.style.display='none',reading=()=>view.style.display==='flex';
+setInterval(()=>{near=ready&&!reading()?find():null;hint.style.display=near?'block':'none'},250);
+view.addEventListener('click',shut);hint.addEventListener('click',()=>near&&read(near));
+addEventListener('keydown',e=>{if(reading()){if(/^(KeyF|KeyE|Escape)$/.test(e.code))shut();e.stopImmediatePropagation()}
+ else if(e.code==='KeyF'){const d=ready&&find();if(d)read(d)}},true);
 })();
