@@ -409,7 +409,7 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
  addEventListener('keydown',e=>{if(e.code==='KeyG'&&!e.repeat)fadeToggle()});$('fd').onclick=fadeToggle;
 // dev: distance cull test (K or the CULL button): small pieces stop drawing far from Aika; collision is untouched
 const CULL_R=8,CULL_AT=[0,150,100,75],CULL_GAP=5; /* radius that counts as small · distances the button cycles (0 = off) · hide past +gap, return inside -gap */
-let cullI=0;
+let cullI=3; /* on by default, at CULL_AT[3] */
 const cullRun=()=>{const at=CULL_AT[cullI],a=new T.Vector3(),s=new T.Sphere();pl.getWorldPosition(a);
  window.__WORLD.traverse(o=>{if(!o.isMesh)return; // interiors seen from the street count too: most of the small stuff is in there
   if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();s.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld);
