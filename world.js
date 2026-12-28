@@ -226,8 +226,8 @@ makeAtlas();
     videorentalsign:{ref:'owner',place:'Video Plus',draw:(g,w,h,asp)=>{ // lit magenta/cyan neon
       g.fillStyle='#16041c';g.fillRect(0,0,w,h);
       if(asp>3.2)fit(g,'VIDEO PLUS',w/2,h/2,w-10,h*.7,'#ff5cd0','#5a1060');else{fit(g,'VIDEO',w/2,h*.3,w-8,h*.4,'#ff5cd0','#5a1060');fit(g,'PLUS',w/2,h*.74,w-8,h*.4,'#6ff3ff','#10505a')}}},
-    dinersign:{ref:'self',draw:(g,w,h,asp)=>{ // standing diner sign, red neon on cream
-      g.fillStyle='#f2e6c8';g.fillRect(0,0,w,h);g.strokeStyle='#d8261c';g.lineWidth=2;g.strokeRect(2,2,w-4,h-4);
+    dinersign:{ref:'self',halo:['255,150,90',2.4],draw:(g,w,h,asp)=>{ // standing diner sign, red neon on cream
+      const lb=g.createRadialGradient(w/2,h/2,0,w/2,h/2,Math.max(w,h)*.7);lb.addColorStop(0,'#ffffff');lb.addColorStop(.55,'#fff0c4');lb.addColorStop(1,'#e8a860');g.fillStyle=lb;g.fillRect(0,0,w,h);g.strokeStyle='#d8261c';g.lineWidth=2;g.strokeRect(2,2,w-4,h-4);
       if(asp>2.4)fit(g,"SAM'S DINER",w/2,h/2,w-12,h*.6,'#d8261c');else{fit(g,"SAM'S",w/2,h*.3,w-10,h*.38,'#d8261c');fit(g,'DINER',w/2,h*.72,w-10,h*.4,'#d8261c')}}},
     opensign:{ref:'owner',draw:(g,w,h,asp)=>{ // diner's OPEN sign: red neon in a blue frame (stacked letters if the face turns out to be tall)
       g.fillStyle='#08080e';g.fillRect(0,0,w,h);g.strokeStyle='#2a3cff';g.lineWidth=2;glow(g,'#2a3cff',()=>g.strokeRect(3,3,w-6,h-6));
@@ -278,6 +278,10 @@ makeAtlas();
     const cv=document.createElement('canvas');cv.width=w;cv.height=h;cfg.draw(cv.getContext('2d'),w,h,asp);
     const tx=new T.CanvasTexture(cv);tx.magFilter=tx.minFilter=T.NearestFilter;tx.generateMipmaps=false;
     o.material=new T.MeshBasicMaterial({map:tx,fog:false,side:T.DoubleSide,color:new T.Color(cfg.dim||1,cfg.dim||1,cfg.dim||1)});
+    if(cfg.halo){const[col,k]=cfg.halo,hc=document.createElement('canvas');hc.width=hc.height=64;const hg=hc.getContext('2d'),gr=hg.createRadialGradient(32,32,8,32,32,32);
+     gr.addColorStop(0,'rgba('+col+',.9)');gr.addColorStop(.4,'rgba('+col+',.35)');gr.addColorStop(1,'rgba('+col+',0)');hg.fillStyle=gr;hg.fillRect(0,0,64,64);
+     const bx=new T.Box3().setFromObject(o),sz=bx.getSize(V(0,0,0)),sp=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(hc),blending:T.AdditiveBlending,depthWrite:false,fog:false})),ws=o.getWorldScale(V(0,0,0)),d=Math.max(sz.x,sz.y,sz.z)*k;
+     sp.position.copy(o.worldToLocal(bx.getCenter(V(0,0,0))));sp.scale.set(d/ws.x,d/ws.y,1);o.add(sp)}
     if(cfg.place)PLACES.push({n:cfg.place,b:new T.Box3().setFromObject(o).expandByScalar(5)}); // sign doubles as a HUD location label
     return use.length+' face(s), '+w+'x'+h};
    signMat=(o,mn)=>{const cfg=SIGNS[mn];if(!cfg)return null;try{paint(o,cfg);return o.material}catch(e){console.warn('[world] sign paint failed for',mn,e);return null}}; // also used by inRoom() for signs inside interiors (the laundromat's oval)
