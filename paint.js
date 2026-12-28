@@ -1,5 +1,6 @@
 // ===== PAINT MODE ===== P = on/off · click = stick · right-click = peel · [ ] = pick · - = = size
 // ; ' = width · , . = height · Q = copy the decal under the mouse
+// size, width and height step by 0.05 (hold Shift for 0.25)
 // T = cycle tile · U = old window grid · X = export decals.json · 0 = drop local draft
 (()=>{
 const KEY='aikafm.paint',SHEET='assets/props.png'; // 512x512, 4x4 cells, same order as ITEMS
@@ -67,9 +68,10 @@ addEventListener('keydown',e=>{if(!ready||Dlg.open)return;const k=e.code;
  if(k==='KeyP'){on=!on;say(on?'paint mode: '+ITEMS[cur][0]:'paint mode off');preview();return}
  if(!on)return;
  if(k==='BracketLeft'||k==='BracketRight'){cur=(cur+(k==='BracketLeft'?ITEMS.length-1:1))%ITEMS.length;say(ITEMS[cur][0])}
- else if(k==='Minus'||k==='Equal'){size=Math.max(.25,size+(k==='Minus'?-.25:.25));say('size '+size)}
- else if(k==='Semicolon'||k==='Quote'){sw=Math.max(.25,sw+(k==='Quote'?.25:-.25));say('width x'+sw)}
- else if(k==='Comma'||k==='Period'){sh=Math.max(.25,sh+(k==='Period'?.25:-.25));say('height x'+sh)}
+ else if(/^(Minus|Equal|Semicolon|Quote|Comma|Period)$/.test(k)){const step=(e.shiftKey?.25:.05)*(/Equal|Quote|Period/.test(k)?1:-1),
+  bump=v=>Math.max(.1,Math.round((v+step)*100)/100);
+  if(k==='Minus'||k==='Equal')size=bump(size);else if(k==='Semicolon'||k==='Quote')sw=bump(sw);else sh=bump(sh);
+  const it=ITEMS[cur];say(it[0]+' '+(it[1]*size*sw).toFixed(2)+' × '+(it[2]*size*sh).toFixed(2))}
  else if(k==='KeyQ'){const d=mouse&&data.decals[pick()];if(!d)return say('nothing to copy');cur=d.i;size=d.s;sw=d.w||1;sh=d.h||1;say('copied '+ITEMS[cur][0])}
  else if(k==='KeyT'){const a=aim(),o=a&&a.h.object,u=o&&o.material.uniforms;if(!u||!u.uTile||!o.userData.mn)return say('no tile on that');
   const f=Math.abs(a.n.y)>.7?'top':'t',un=f==='top'?u.uTop:u.uTile,v=(Math.round(un.value)+1)%8;
