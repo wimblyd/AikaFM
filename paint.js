@@ -135,11 +135,25 @@ let near=null;
 const find=()=>{let a=null;sc.children.forEach(o=>{if(o.userData.aika)a=o.position});if(!a||on||Dlg.open)return null;let best=null,bd=7;
  data.decals.forEach(d=>{if(d.i!==5&&d.i!==10||style(d).n==='plain')return;const x=a.x-d.p[0],z=a.z-d.p[2],r=Math.hypot(x,z);
   if(r<bd&&Math.abs(a.y-d.p[1])<8&&x*d.n[0]+z*d.n[2]>0){best=d;bd=r}});return best};
-const read=d=>{const e=style(d),k=Math.max(1,Math.floor(Math.min(innerWidth*.9/e.sw,innerHeight*.9/e.sh)));page.width=e.sw;page.height=e.sh;
- page.getContext('2d').drawImage(e.img,0,0);page.style.width=e.sw*k+'px';view.style.display='flex';hint.style.display='none'};
-const shut=()=>view.style.display='none',reading=()=>view.style.display==='flex';
+const show=(img,w,h)=>{const k=Math.max(1,Math.floor(Math.min(innerWidth*.9/w,innerHeight*.9/h)));page.width=w;page.height=h;
+ page.getContext('2d').drawImage(img,0,0);page.style.width=w*k+'px';view.style.display='flex';hint.style.display='none'};
+const read=d=>{const e=style(d);show(e.img,e.sw,e.sh)};
+let done=null;const shut=()=>{view.style.display='none';if(done){const d=done;done=null;d()}},reading=()=>view.style.display==='flex';
 setInterval(()=>{near=ready&&!reading()?find():null;hint.style.display=near?'block':'none'},250);
 view.addEventListener('click',shut);hint.addEventListener('click',()=>near&&read(near));
-addEventListener('keydown',e=>{if(reading()){if(/^(KeyF|KeyE|Escape)$/.test(e.code))shut();e.stopImmediatePropagation()}
+addEventListener('keydown',e=>{if(reading()){if(!e.repeat&&/^(KeyF|KeyE|Escape)$/.test(e.code))shut();e.stopImmediatePropagation()}
  else if(e.code==='KeyF'){const d=ready&&find();if(d)read(d)}},true);
+
+// ===== LOOK ===== close-ups for EVENT objects: drawn here, or assets/views/<name>.png (no file = no close-up, just the words)
+const draw=(w,h,fn)=>{const c=document.createElement('canvas');c.width=w;c.height=h;fn(c.getContext('2d'));return c};
+const DRAWN={
+ TownClock:()=>draw(128,128,g=>{const[h,m]=$('clk').textContent.split(':').map(Number),hand=(turn,len,wd)=>{g.lineWidth=wd;g.beginPath();g.moveTo(64,64);g.lineTo(64+Math.sin(turn*6.283)*len,64-Math.cos(turn*6.283)*len);g.stroke()};
+  g.fillStyle='#2a2018';g.beginPath();g.arc(64,64,63,0,7);g.fill();g.fillStyle='#f2e6c8';g.beginPath();g.arc(64,64,56,0,7);g.fill();
+  g.fillStyle=g.strokeStyle='#1a1410';g.font='bold 11px monospace';g.textAlign='center';g.textBaseline='middle';for(let i=1;i<=12;i++)g.fillText(i,64+Math.sin(i/12*6.283)*45,64-Math.cos(i/12*6.283)*45);
+  hand((h%12+m/60)/12,26,5);hand(m/60,38,3)})};
+const sign=name=>draw(240,72,g=>{g.fillStyle='#1d6444';g.fillRect(0,0,240,72);g.strokeStyle='#f4f4e8';g.lineWidth=3;g.strokeRect(5,5,230,62);
+ g.fillStyle='#f4f4e8';g.font='bold 28px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(name,120,38,212)});
+window.LOOK=async id=>{const st=id.startsWith('StreetSign_')&&window.STREETS[id.slice(11)];
+ const img=st?sign(st.name):DRAWN[id]?DRAWN[id]():await load('assets/views/'+id+'.png');if(!img)return;
+ show(img,img.width,img.height);await new Promise(r=>done=r)};
 })();
