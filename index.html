@@ -304,6 +304,10 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
   window.FRIDGE={cam:[-4,.6,4.6],ang:1.75,i:.55,ms:550,lines:['Okay. Hot sauce, one lonely beer, and a milk carton I am choosing not to shake.','Takeout, more takeout, and a pickle jar that is mostly brine. Classic.']};
   // ----------------------- THE TABLE (placeholder text: replace with your own) -----------------------
   const EVENTS=window.EVENTS={
+   EVENT_DrinkSpecials:{label:'DRINK SPECIALS',town:1,text:['Ooh, specials.']},
+   EVENT_CardsRack:{label:'CARDS',town:1,text:['A card for every occasion I forgot about.']},
+   EVENT_Package:{label:'PACKAGE',town:1,text:['Is this one mine?']},
+   EVENT_TownClock:{label:'TOWN CLOCK',town:1,text:[]},
    EVENT_AnsweringMachine:{label:'PLAY MESSAGES',text:S=>MSG[S.day]||MSG.default},
    EVENT_Mail:{label:'CHECK MAIL',text:['Bills, a coupon for a pizza place I hate, and... a magazine I never subscribed to.']},
    EVENT_Pizzabox:{label:'PIZZA BOX',text:['One cold slice. Breakfast of champions.']},
@@ -326,7 +330,7 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
    MyrtleAve:{name:'Myrtle Ave.',thought:'It\'s what the highway exit says. As far as the highway knows, this is the whole town.',history:[]},
    RomanAve:{name:'Roman Ave.',thought:'',history:[]},
    SRailRoadAve:{name:'S. Railroad Ave.',thought:'The train station. I don\'t really cross the tracks.',history:[]}};
-  for(const[k,v]of Object.entries(STREETS))EVENTS['EVENT_StreetSign_'+k]={label:'READ SIGN',town:1,text:S=>{S.flags['sign_'+k]=true;return[v.name,v.thought,...(S.flags.warrenHistory?v.history:[])].filter(Boolean)}};
+  for(const[k,v]of Object.entries(STREETS))EVENTS['EVENT_StreetSign_'+k]={label:'READ SIGN',town:1,text:S=>{S.flags['sign_'+k]=true;return[v.thought,...(S.flags.warrenHistory?v.history:[])].filter(Boolean)}};
   // ----------------------- wiring: each entry becomes an act in the room its object lives in -----------------------
   const roomOf=o=>{for(let p=o;p&&p!==WW;p=p.parent)if(p.name&&p.name.startsWith('INT_'))return Object.keys(RM).find(k=>MAPS[k].inworld===p.name||MAPS[k].lobby===p.name);return null};
   let running=0;const wired=[],TOWN=window.TOWN_ACTS=[]; // town:1 events live outdoors
@@ -336,7 +340,7 @@ if(c.autoFloor){const fm=new T.Mesh(new T.PlaneGeometry(fb[1]-fb[0],fb[3]-fb[2],
    const spots=R?[bx]:[];if(!R)o.traverse(m=>{if(!m.isMesh)return;const a=m.geometry.attributes.position;for(let i=0;i<a.count;i++){const v=V(a.getX(i),a.getY(i),a.getZ(i)).applyMatrix4(m.matrixWorld);
      const hit=spots.find(q=>v.x>q.min.x-3&&v.x<q.max.x+3&&v.z>q.min.z-3&&v.z<q.max.z+3);if(hit)hit.expandByPoint(v);else spots.push(new T.Box3(v.clone(),v.clone()))}});
    for(const bx of spots){const c=bx.getCenter(V(0,0,0));(R?(R.acts=R.acts||[]):TOWN).push({x:c.x,z:c.z,y:e.y!==undefined?e.y:R?R.gy:undefined,box:{x0:bx.min.x,x1:bx.max.x,z0:bx.min.z,z1:bx.max.z},label:e.label,
-    run:async()=>{if(running)return;running=1;scripted=1;spd=0;try{if(e.run)await e.run();else await say(typeof e.text==='function'?e.text(S):e.text)}finally{scripted=0;running=0}}})}wired.push(name.replace('EVENT_',''))}
+    run:async()=>{if(running)return;running=1;scripted=1;spd=0;try{if(e.run)await e.run();else{await window.LOOK?.(name.slice(6)); /* close-up first, if it has one */ await say(typeof e.text==='function'?e.text(S):e.text)}}finally{scripted=0;running=0}}})}wired.push(name.replace('EVENT_',''))}
   // --- patio: slide the left door open, walk out, sit in the lawn chair, come back
   {const R=RM.apartment,I=WW.getObjectByName('INT_Apt');let door=null;if(I)I.traverse(o=>{if(o.isMesh&&o.userData.mn==='patiodoors')door=o});
    const PATIO={slide:2.95 /* how far the pane travels */, seat:[15.8,143.6] /* where she sits: x,z */, face:-.98 /* which way she faces */};
